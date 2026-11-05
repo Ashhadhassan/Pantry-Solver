@@ -1,0 +1,590 @@
+{
+  "metadata": {
+    "total_recipes": 63,
+    "vocabulary_size": 64,
+    "q33_idf": 2.8405,
+    "q66_idf": 4.45
+  },
+  "name_to_id": {
+    "avocado": 0,
+    "bacon": 1,
+    "basil": 2,
+    "beef": 3,
+    "black bean": 4,
+    "black pepper": 5,
+    "bread": 6,
+    "brown lentil": 7,
+    "butter": 8,
+    "carrot": 9,
+    "cheddar cheese": 10,
+    "cherry tomato": 11,
+    "chicken breast": 12,
+    "chickpea": 13,
+    "chili powder": 14,
+    "cilantro": 15,
+    "cinnamon": 16,
+    "cucumber": 17,
+    "cumin": 18,
+    "dijon mustard": 19,
+    "egg": 20,
+    "feta cheese": 21,
+    "fish sauce": 22,
+    "flour": 23,
+    "garlic": 24,
+    "ginger": 25,
+    "green onion": 26,
+    "heavy cream": 27,
+    "honey": 28,
+    "jalapeno": 29,
+    "lemon juice": 30,
+    "lime juice": 31,
+    "milk": 32,
+    "noodle": 33,
+    "olive oil": 34,
+    "onion": 35,
+    "oregano": 36,
+    "parmesan cheese": 37,
+    "parsley": 38,
+    "pea": 39,
+    "peanut butter": 40,
+    "penne pasta": 41,
+    "potato": 42,
+    "red onion": 43,
+    "red pepper flake": 44,
+    "rice": 45,
+    "roma tomato": 46,
+    "salmon fillet": 47,
+    "salt": 48,
+    "sesame oil": 49,
+    "sesame seed": 50,
+    "shrimp": 51,
+    "sour cream": 52,
+    "soy sauce": 53,
+    "spaghetti": 54,
+    "spinach": 55,
+    "sugar": 56,
+    "thai basil": 57,
+    "thai chili": 58,
+    "tofu": 59,
+    "tomato": 60,
+    "vegetable broth": 61,
+    "vegetable oil": 62,
+    "white wine": 63
+  },
+  "id_to_name": {
+    "0": "avocado",
+    "1": "bacon",
+    "2": "basil",
+    "3": "beef",
+    "4": "black bean",
+    "5": "black pepper",
+    "6": "bread",
+    "7": "brown lentil",
+    "8": "butter",
+    "9": "carrot",
+    "10": "cheddar cheese",
+    "11": "cherry tomato",
+    "12": "chicken breast",
+    "13": "chickpea",
+    "14": "chili powder",
+    "15": "cilantro",
+    "16": "cinnamon",
+    "17": "cucumber",
+    "18": "cumin",
+    "19": "dijon mustard",
+    "20": "egg",
+    "21": "feta cheese",
+    "22": "fish sauce",
+    "23": "flour",
+    "24": "garlic",
+    "25": "ginger",
+    "26": "green onion",
+    "27": "heavy cream",
+    "28": "honey",
+    "29": "jalapeno",
+    "30": "lemon juice",
+    "31": "lime juice",
+    "32": "milk",
+    "33": "noodle",
+    "34": "olive oil",
+    "35": "onion",
+    "36": "oregano",
+    "37": "parmesan cheese",
+    "38": "parsley",
+    "39": "pea",
+    "40": "peanut butter",
+    "41": "penne pasta",
+    "42": "potato",
+    "43": "red onion",
+    "44": "red pepper flake",
+    "45": "rice",
+    "46": "roma tomato",
+    "47": "salmon fillet",
+    "48": "salt",
+    "49": "sesame oil",
+    "50": "sesame seed",
+    "51": "shrimp",
+    "52": "sour cream",
+    "53": "soy sauce",
+    "54": "spaghetti",
+    "55": "spinach",
+    "56": "sugar",
+    "57": "thai basil",
+    "58": "thai chili",
+    "59": "tofu",
+    "60": "tomato",
+    "61": "vegetable broth",
+    "62": "vegetable oil",
+    "63": "white wine"
+  },
+  "autocomplete": [
+    {
+      "id": 24,
+      "name": "garlic",
+      "recipe_count": 53,
+      "idf": 1.15,
+      "tier": "Common Staple"
+    },
+    {
+      "id": 48,
+      "name": "salt",
+      "recipe_count": 40,
+      "idf": 1.43,
+      "tier": "Common Staple"
+    },
+    {
+      "id": 34,
+      "name": "olive oil",
+      "recipe_count": 31,
+      "idf": 1.68,
+      "tier": "Common Staple"
+    },
+    {
+      "id": 5,
+      "name": "black pepper",
+      "recipe_count": 28,
+      "idf": 1.78,
+      "tier": "Common Staple"
+    },
+    {
+      "id": 30,
+      "name": "lemon juice",
+      "recipe_count": 22,
+      "idf": 2.01,
+      "tier": "Common Staple"
+    },
+    {
+      "id": 36,
+      "name": "oregano",
+      "recipe_count": 17,
+      "idf": 2.25,
+      "tier": "Common Staple"
+    },
+    {
+      "id": 8,
+      "name": "butter",
+      "recipe_count": 16,
+      "idf": 2.31,
+      "tier": "Common Staple"
+    },
+    {
+      "id": 53,
+      "name": "soy sauce",
+      "recipe_count": 16,
+      "idf": 2.31,
+      "tier": "Common Staple"
+    },
+    {
+      "id": 26,
+      "name": "green onion",
+      "recipe_count": 15,
+      "idf": 2.37,
+      "tier": "Common Staple"
+    },
+    {
+      "id": 35,
+      "name": "onion",
+      "recipe_count": 15,
+      "idf": 2.37,
+      "tier": "Common Staple"
+    },
+    {
+      "id": 37,
+      "name": "parmesan cheese",
+      "recipe_count": 15,
+      "idf": 2.37,
+      "tier": "Common Staple"
+    },
+    {
+      "id": 38,
+      "name": "parsley",
+      "recipe_count": 11,
+      "idf": 2.66,
+      "tier": "Common Staple"
+    },
+    {
+      "id": 44,
+      "name": "red pepper flake",
+      "recipe_count": 11,
+      "idf": 2.66,
+      "tier": "Common Staple"
+    },
+    {
+      "id": 60,
+      "name": "tomato",
+      "recipe_count": 11,
+      "idf": 2.66,
+      "tier": "Common Staple"
+    },
+    {
+      "id": 18,
+      "name": "cumin",
+      "recipe_count": 10,
+      "idf": 2.75,
+      "tier": "Common Staple"
+    },
+    {
+      "id": 56,
+      "name": "sugar",
+      "recipe_count": 10,
+      "idf": 2.75,
+      "tier": "Common Staple"
+    },
+    {
+      "id": 2,
+      "name": "basil",
+      "recipe_count": 9,
+      "idf": 2.84,
+      "tier": "Common Staple"
+    },
+    {
+      "id": 11,
+      "name": "cherry tomato",
+      "recipe_count": 9,
+      "idf": 2.84,
+      "tier": "Common Staple"
+    },
+    {
+      "id": 14,
+      "name": "chili powder",
+      "recipe_count": 9,
+      "idf": 2.84,
+      "tier": "Common Staple"
+    },
+    {
+      "id": 17,
+      "name": "cucumber",
+      "recipe_count": 9,
+      "idf": 2.84,
+      "tier": "Common Staple"
+    },
+    {
+      "id": 20,
+      "name": "egg",
+      "recipe_count": 9,
+      "idf": 2.84,
+      "tier": "Common Staple"
+    },
+    {
+      "id": 21,
+      "name": "feta cheese",
+      "recipe_count": 9,
+      "idf": 2.84,
+      "tier": "Common Staple"
+    },
+    {
+      "id": 25,
+      "name": "ginger",
+      "recipe_count": 9,
+      "idf": 2.84,
+      "tier": "Common Staple"
+    },
+    {
+      "id": 27,
+      "name": "heavy cream",
+      "recipe_count": 9,
+      "idf": 2.84,
+      "tier": "Common Staple"
+    },
+    {
+      "id": 9,
+      "name": "carrot",
+      "recipe_count": 8,
+      "idf": 2.95,
+      "tier": "Standard Ingredient"
+    },
+    {
+      "id": 12,
+      "name": "chicken breast",
+      "recipe_count": 8,
+      "idf": 2.95,
+      "tier": "Standard Ingredient"
+    },
+    {
+      "id": 49,
+      "name": "sesame oil",
+      "recipe_count": 8,
+      "idf": 2.95,
+      "tier": "Standard Ingredient"
+    },
+    {
+      "id": 50,
+      "name": "sesame seed",
+      "recipe_count": 8,
+      "idf": 2.95,
+      "tier": "Standard Ingredient"
+    },
+    {
+      "id": 3,
+      "name": "beef",
+      "recipe_count": 7,
+      "idf": 3.06,
+      "tier": "Standard Ingredient"
+    },
+    {
+      "id": 7,
+      "name": "brown lentil",
+      "recipe_count": 7,
+      "idf": 3.06,
+      "tier": "Standard Ingredient"
+    },
+    {
+      "id": 41,
+      "name": "penne pasta",
+      "recipe_count": 7,
+      "idf": 3.06,
+      "tier": "Standard Ingredient"
+    },
+    {
+      "id": 45,
+      "name": "rice",
+      "recipe_count": 7,
+      "idf": 3.06,
+      "tier": "Standard Ingredient"
+    },
+    {
+      "id": 47,
+      "name": "salmon fillet",
+      "recipe_count": 7,
+      "idf": 3.06,
+      "tier": "Standard Ingredient"
+    },
+    {
+      "id": 51,
+      "name": "shrimp",
+      "recipe_count": 7,
+      "idf": 3.06,
+      "tier": "Standard Ingredient"
+    },
+    {
+      "id": 59,
+      "name": "tofu",
+      "recipe_count": 7,
+      "idf": 3.06,
+      "tier": "Standard Ingredient"
+    },
+    {
+      "id": 62,
+      "name": "vegetable oil",
+      "recipe_count": 7,
+      "idf": 3.06,
+      "tier": "Standard Ingredient"
+    },
+    {
+      "id": 0,
+      "name": "avocado",
+      "recipe_count": 2,
+      "idf": 4.04,
+      "tier": "Standard Ingredient"
+    },
+    {
+      "id": 23,
+      "name": "flour",
+      "recipe_count": 2,
+      "idf": 4.04,
+      "tier": "Standard Ingredient"
+    },
+    {
+      "id": 31,
+      "name": "lime juice",
+      "recipe_count": 2,
+      "idf": 4.04,
+      "tier": "Standard Ingredient"
+    },
+    {
+      "id": 32,
+      "name": "milk",
+      "recipe_count": 2,
+      "idf": 4.04,
+      "tier": "Standard Ingredient"
+    },
+    {
+      "id": 43,
+      "name": "red onion",
+      "recipe_count": 2,
+      "idf": 4.04,
+      "tier": "Standard Ingredient"
+    },
+    {
+      "id": 1,
+      "name": "bacon",
+      "recipe_count": 1,
+      "idf": 4.45,
+      "tier": "Standard Ingredient"
+    },
+    {
+      "id": 4,
+      "name": "black bean",
+      "recipe_count": 1,
+      "idf": 4.45,
+      "tier": "Standard Ingredient"
+    },
+    {
+      "id": 6,
+      "name": "bread",
+      "recipe_count": 1,
+      "idf": 4.45,
+      "tier": "Standard Ingredient"
+    },
+    {
+      "id": 10,
+      "name": "cheddar cheese",
+      "recipe_count": 1,
+      "idf": 4.45,
+      "tier": "Standard Ingredient"
+    },
+    {
+      "id": 13,
+      "name": "chickpea",
+      "recipe_count": 1,
+      "idf": 4.45,
+      "tier": "Standard Ingredient"
+    },
+    {
+      "id": 15,
+      "name": "cilantro",
+      "recipe_count": 1,
+      "idf": 4.45,
+      "tier": "Standard Ingredient"
+    },
+    {
+      "id": 16,
+      "name": "cinnamon",
+      "recipe_count": 1,
+      "idf": 4.45,
+      "tier": "Standard Ingredient"
+    },
+    {
+      "id": 19,
+      "name": "dijon mustard",
+      "recipe_count": 1,
+      "idf": 4.45,
+      "tier": "Standard Ingredient"
+    },
+    {
+      "id": 22,
+      "name": "fish sauce",
+      "recipe_count": 1,
+      "idf": 4.45,
+      "tier": "Standard Ingredient"
+    },
+    {
+      "id": 28,
+      "name": "honey",
+      "recipe_count": 1,
+      "idf": 4.45,
+      "tier": "Standard Ingredient"
+    },
+    {
+      "id": 29,
+      "name": "jalapeno",
+      "recipe_count": 1,
+      "idf": 4.45,
+      "tier": "Standard Ingredient"
+    },
+    {
+      "id": 33,
+      "name": "noodle",
+      "recipe_count": 1,
+      "idf": 4.45,
+      "tier": "Standard Ingredient"
+    },
+    {
+      "id": 39,
+      "name": "pea",
+      "recipe_count": 1,
+      "idf": 4.45,
+      "tier": "Standard Ingredient"
+    },
+    {
+      "id": 40,
+      "name": "peanut butter",
+      "recipe_count": 1,
+      "idf": 4.45,
+      "tier": "Standard Ingredient"
+    },
+    {
+      "id": 42,
+      "name": "potato",
+      "recipe_count": 1,
+      "idf": 4.45,
+      "tier": "Standard Ingredient"
+    },
+    {
+      "id": 46,
+      "name": "roma tomato",
+      "recipe_count": 1,
+      "idf": 4.45,
+      "tier": "Standard Ingredient"
+    },
+    {
+      "id": 52,
+      "name": "sour cream",
+      "recipe_count": 1,
+      "idf": 4.45,
+      "tier": "Standard Ingredient"
+    },
+    {
+      "id": 54,
+      "name": "spaghetti",
+      "recipe_count": 1,
+      "idf": 4.45,
+      "tier": "Standard Ingredient"
+    },
+    {
+      "id": 55,
+      "name": "spinach",
+      "recipe_count": 1,
+      "idf": 4.45,
+      "tier": "Standard Ingredient"
+    },
+    {
+      "id": 57,
+      "name": "thai basil",
+      "recipe_count": 1,
+      "idf": 4.45,
+      "tier": "Standard Ingredient"
+    },
+    {
+      "id": 58,
+      "name": "thai chili",
+      "recipe_count": 1,
+      "idf": 4.45,
+      "tier": "Standard Ingredient"
+    },
+    {
+      "id": 61,
+      "name": "vegetable broth",
+      "recipe_count": 1,
+      "idf": 4.45,
+      "tier": "Standard Ingredient"
+    },
+    {
+      "id": 63,
+      "name": "white wine",
+      "recipe_count": 1,
+      "idf": 4.45,
+      "tier": "Standard Ingredient"
+    }
+  ]
+}
