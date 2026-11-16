@@ -6,7 +6,6 @@ interface PantryBuilderProps {
   pantry: string[];
   onChange: (newPantry: string[]) => void;
   unrecognizedItems?: string[];
-  onSurpriseMe?: () => void;
 }
 
 // All 64 verified canonical vocabulary tokens partitioned into exact categories
@@ -139,7 +138,6 @@ export const PantryBuilder: React.FC<PantryBuilderProps> = ({
   pantry,
   onChange,
   unrecognizedItems = [],
-  onSurpriseMe,
 }) => {
   const [query, setQuery] = useState("");
   const [suggestions, setSuggestions] = useState<AutocompleteIngredient[]>([]);
@@ -215,9 +213,6 @@ export const PantryBuilder: React.FC<PantryBuilderProps> = ({
         Math.floor(Math.random() * CURATED_SURPRISE_COMBOS.length)
       ];
     onChange(randomCombo.items);
-    if (onSurpriseMe) {
-      onSurpriseMe();
-    }
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {

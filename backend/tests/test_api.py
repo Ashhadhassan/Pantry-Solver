@@ -176,3 +176,11 @@ def test_explanation_ledger(engine_fixtures):
     for item in ledger.missing_ingredients:
         assert item.tier in ["Common Staple", "Standard Ingredient", "Specialty Ingredient"]
         assert item.score_penalty_pct < 0.0
+
+
+def test_unrecognized_ingredients_detection(engine_fixtures):
+    indexer = engine_fixtures["indexer"]
+    pantry = ["chicken breast", "garlic", "dragonfruit_unrecognized"]
+    pantry_ids, unrecognized = indexer.resolve_pantry_ids(pantry)
+    assert len(pantry_ids) == 2
+    assert unrecognized == ["dragonfruit_unrecognized"]

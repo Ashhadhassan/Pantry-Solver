@@ -25,6 +25,18 @@ export const ReceiptLedger: React.FC<ReceiptLedgerProps> = ({
   // Step completion checklist
   const [completedSteps, setCompletedSteps] = useState<Set<number>>(new Set());
 
+  // Reset simulation and steps whenever a new recipe is opened or closed
+  React.useEffect(() => {
+    setSimulatedItems(new Set());
+    setCompletedSteps(new Set());
+  }, [recipe?.recipe_id]);
+
+  const handleClose = () => {
+    setSimulatedItems(new Set());
+    setCompletedSteps(new Set());
+    onClose();
+  };
+
   const toggleSimulateItem = (name: string) => {
     setSimulatedItems((prev) => {
       const next = new Set(prev);
@@ -137,7 +149,7 @@ export const ReceiptLedger: React.FC<ReceiptLedgerProps> = ({
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleClose}
             aria-label="Close modal"
             className="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center text-lg transition-colors"
           >
@@ -410,7 +422,7 @@ export const ReceiptLedger: React.FC<ReceiptLedgerProps> = ({
           </span>
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleClose}
             className="px-5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-all shadow-xs"
           >
             Close Ledger

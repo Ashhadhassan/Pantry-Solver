@@ -188,7 +188,6 @@ export const App: React.FC = () => {
                 pantry={pantry}
                 onChange={setPantry}
                 unrecognizedItems={unrecognizedItems}
-                onSurpriseMe={runSolver}
               />
               <ConstraintPanel
                 constraints={constraints}

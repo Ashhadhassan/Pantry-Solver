@@ -29,7 +29,7 @@ export const ConstraintPanel: React.FC<ConstraintPanelProps> = ({
 }) => {
   const [showWeights, setShowWeights] = useState(false);
 
-  // Local state for debounced slider values
+  // Local state for responsive slider UI
   const [localMinutes, setLocalMinutes] = useState<number>(
     constraints.max_minutes || 180
   );
@@ -40,8 +40,16 @@ export const ConstraintPanel: React.FC<ConstraintPanelProps> = ({
     constraints.min_protein_pdv || 0
   );
 
-  // Sync from props if constraints change externally (e.g. from a preset)
+  // Keep latest constraints ref to prevent stale closures in debounce timers
+  const constraintsRef = useRef<UserConstraints>(constraints);
+  constraintsRef.current = constraints;
+
+  // Track if local state was updated by user slider interaction
+  const isUserDraggingRef = useRef<boolean>(false);
+
+  // Sync from props when constraints change externally (e.g. from preset or reset)
   useEffect(() => {
+    isUserDraggingRef.current = false;
     setLocalMinutes(constraints.max_minutes || 180);
     setLocalCalories(constraints.max_calories || 1500);
     setLocalProtein(constraints.min_protein_pdv || 0);
@@ -51,61 +59,74 @@ export const ConstraintPanel: React.FC<ConstraintPanelProps> = ({
     constraints.min_protein_pdv,
   ]);
 
-  // Debounced slider propagator (300 ms)
+  // Debounced slider propagator (300 ms) - only fires when user drags
   useEffect(() => {
+    if (!isUserDraggingRef.current) return;
+
     const timer = setTimeout(() => {
       const minsVal = localMinutes >= 180 ? null : localMinutes;
       const calsVal = localCalories >= 1500 ? null : localCalories;
       const protVal = localProtein <= 0 ? null : localProtein;
 
+      const current = constraintsRef.current;
       if (
-        minsVal !== constraints.max_minutes ||
-        calsVal !== constraints.max_calories ||
-        protVal !== constraints.min_protein_pdv
+        minsVal !== current.max_minutes ||
+        calsVal !== current.max_calories ||
+        protVal !== current.min_protein_pdv
       ) {
         onConstraintsChange({
-          ...constraints,
+          ...current,
           max_minutes: minsVal,
           max_calories: calsVal,
           min_protein_pdv: protVal,
         });
       }
+      isUserDraggingRef.current = false;
     }, 300);
 
     return () => clearTimeout(timer);
-  }, [localMinutes, localCalories, localProtein]);
+  }, [localMinutes, localCalories, localProtein, onConstraintsChange]);
 
   const applyPreset = useCallback(
     (presetKey: "quick" | "protein" | "light" | "allergen" | "reset") => {
+      isUserDraggingRef.current = false;
+      const current = constraintsRef.current;
       switch (presetKey) {
         case "quick":
+          setLocalMinutes(20);
           onConstraintsChange({
-            ...constraints,
+            ...current,
             max_minutes: 20,
           });
           break;
         case "protein":
+          setLocalProtein(30);
+          setLocalCalories(650);
           onConstraintsChange({
-            ...constraints,
+            ...current,
             min_protein_pdv: 30,
             max_calories: 650,
           });
           break;
         case "light":
+          setLocalCalories(400);
           onConstraintsChange({
-            ...constraints,
+            ...current,
             max_calories: 400,
           });
           break;
         case "allergen":
           onConstraintsChange({
-            ...constraints,
+            ...current,
             exclude_allergens: Array.from(
-              new Set([...constraints.exclude_allergens, "dairy", "nuts"])
+              new Set([...current.exclude_allergens, "dairy", "nuts"])
             ),
           });
           break;
         case "reset":
+          setLocalMinutes(180);
+          setLocalCalories(1500);
+          setLocalProtein(0);
           onConstraintsChange({
             max_minutes: null,
             max_calories: null,
@@ -115,7 +136,7 @@ export const ConstraintPanel: React.FC<ConstraintPanelProps> = ({
           break;
       }
     },
-    [constraints, onConstraintsChange]
+    [onConstraintsChange]
   );
 
   const toggleAllergen = (id: string) => {
@@ -266,7 +287,10 @@ export const ConstraintPanel: React.FC<ConstraintPanelProps> = ({
             aria-valuemax={180}
             aria-valuenow={localMinutes}
             value={localMinutes}
-            onChange={(e) => setLocalMinutes(parseInt(e.target.value))}
+            onChange={(e) => {
+              isUserDraggingRef.current = true;
+              setLocalMinutes(parseInt(e.target.value));
+            }}
             className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-emerald-600"
           />
         </div>
@@ -289,7 +313,10 @@ export const ConstraintPanel: React.FC<ConstraintPanelProps> = ({
             aria-valuemax={1500}
             aria-valuenow={localCalories}
             value={localCalories}
-            onChange={(e) => setLocalCalories(parseFloat(e.target.value))}
+            onChange={(e) => {
+              isUserDraggingRef.current = true;
+              setLocalCalories(parseFloat(e.target.value));
+            }}
             className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-emerald-600"
           />
         </div>
@@ -312,7 +339,10 @@ export const ConstraintPanel: React.FC<ConstraintPanelProps> = ({
             aria-valuemax={80}
             aria-valuenow={localProtein}
             value={localProtein}
-            onChange={(e) => setLocalProtein(parseFloat(e.target.value))}
+            onChange={(e) => {
+              isUserDraggingRef.current = true;
+              setLocalProtein(parseFloat(e.target.value));
+            }}
             className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-emerald-600"
           />
         </div>
