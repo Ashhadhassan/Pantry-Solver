@@ -31,7 +31,7 @@ async def recommend_recipes(
     scorer = request.app.state.scorer
     explainer = request.app.state.explainer
 
-    pantry_ids, _ = indexer.resolve_pantry_ids(payload.pantry)
+    pantry_ids, unrecognized = indexer.resolve_pantry_ids(payload.pantry)
 
     # 1. Candidate Generation
     c_0 = indexer.generate_candidates(pantry_ids)
@@ -118,7 +118,8 @@ async def recommend_recipes(
             algorithm_used=payload.algorithm,
             total_candidates_indexed=total_indexed,
             candidates_after_constraints=candidates_after_constraints,
-            execution_time_ms=execution_time_ms
+            execution_time_ms=execution_time_ms,
+            unrecognized_ingredients=unrecognized
         ),
         recommendations=recommendations
     )

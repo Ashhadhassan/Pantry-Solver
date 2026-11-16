@@ -118,6 +118,10 @@ class RecommendationMetadata(BaseModel):
     total_candidates_indexed: int
     candidates_after_constraints: int
     execution_time_ms: float
+    unrecognized_ingredients: List[str] = Field(
+        default_factory=list,
+        description="Pantry items not recognized in the canonical vocabulary"
+    )
 
 
 class RecommendationResponse(BaseModel):

@@ -617,12 +617,19 @@ def build_artifacts(raw_recipes_path: Path, raw_interactions_path: Path, artifac
     df_clean = df[clean_cols].copy()
 
     recipes_parquet_path = artifacts_dir / "recipes_clean.parquet"
+    recipes_pkl_path = artifacts_dir / "recipes_clean.pkl"
     inverted_index_path = artifacts_dir / "inverted_index.pkl"
     idf_dict_path = artifacts_dir / "idf_dictionary.pkl"
     tfidf_path = artifacts_dir / "tfidf_baseline.pkl"
     vocab_json_path = artifacts_dir / "ingredient_vocab.json"
 
-    df_clean.to_parquet(recipes_parquet_path, engine="pyarrow", index=False)
+    # Save pickle first (guaranteed zero DLL dependency)
+    df_clean.to_pickle(recipes_pkl_path)
+    try:
+        df_clean.to_parquet(recipes_parquet_path, engine="pyarrow", index=False)
+        print(f"[OK] Saved: {recipes_parquet_path} ({os.path.getsize(recipes_parquet_path):,} bytes)")
+    except Exception as e:
+        print(f"[WARN] Parquet save skipped ({e}), relying on {recipes_pkl_path}")
     with open(inverted_index_path, "wb") as f:
         pickle.dump(inverted_index, f, protocol=pickle.HIGHEST_PROTOCOL)
     with open(idf_dict_path, "wb") as f:

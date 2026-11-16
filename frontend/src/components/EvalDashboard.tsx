@@ -203,7 +203,7 @@ export const EvalDashboard: React.FC = () => {
           Simulation Methodology (Section 7.1)
         </div>
         <p className="leading-relaxed">
-          Synthetic sessions are formed by sampling a 5-star target recipe $R_{{\text{{target}}}}$, retaining a fraction $\rho \in [0.70, 0.85]$ of its ingredients (preferentially dropping low-to-medium IDF staples), and unioning with background recipes from historical interactions. The solver must accurately retrieve and rank $R_{{\text{{target}}}}$ while minimizing missing ingredients.
+          Synthetic sessions are formed by sampling a 5-star target recipe, retaining 70-85% of its ingredients (preferentially dropping low-to-medium IDF staples), and combining them with background recipes from historical interactions. The solver must accurately retrieve and rank the target while minimizing missing ingredients.
         </p>
       </div>
     </div>

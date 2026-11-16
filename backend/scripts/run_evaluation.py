@@ -41,7 +41,10 @@ def run_evaluation(
 
     # 1. Load Precomputed Artifacts
     print("[*] Loading precomputed artifacts...")
-    df_recipes = pd.read_parquet(config.RECIPES_CLEAN_PATH)
+    if config.RECIPES_CLEAN_PKL_PATH.exists():
+        df_recipes = pd.read_pickle(config.RECIPES_CLEAN_PKL_PATH)
+    else:
+        df_recipes = pd.read_parquet(config.RECIPES_CLEAN_PATH)
     with open(config.INVERTED_INDEX_PATH, "rb") as f:
         inverted_index = pickle.load(f)
     with open(config.IDF_DICT_PATH, "rb") as f:

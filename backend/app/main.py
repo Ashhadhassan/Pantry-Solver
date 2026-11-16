@@ -46,9 +46,12 @@ async def lifespan(app: FastAPI):
             artifacts_dir=config.ARTIFACTS_DIR
         )
 
-    # 1. Load Cleaned Recipes Parquet
-    logger.info(f"Loading recipes dataset from {config.RECIPES_CLEAN_PATH}...")
-    df_recipes = pd.read_parquet(config.RECIPES_CLEAN_PATH)
+    # 1. Load Cleaned Recipes Dataset
+    logger.info("Loading cleaned recipes dataset...")
+    if config.RECIPES_CLEAN_PKL_PATH.exists():
+        df_recipes = pd.read_pickle(config.RECIPES_CLEAN_PKL_PATH)
+    else:
+        df_recipes = pd.read_parquet(config.RECIPES_CLEAN_PATH)
     app.state.recipes_df = df_recipes
 
     # 2. Load Inverted Index

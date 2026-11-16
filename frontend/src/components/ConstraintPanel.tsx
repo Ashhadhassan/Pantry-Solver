@@ -1,9 +1,5 @@
-import React, { useState } from "react";
-import {
-  UserConstraints,
-  SolverWeights,
-  AlgorithmType,
-} from "../types/api";
+import React, { useState, useEffect, useCallback } from "react";
+import { UserConstraints, SolverWeights, AlgorithmType } from "../types/api";
 
 interface ConstraintPanelProps {
   constraints: UserConstraints;
@@ -33,6 +29,95 @@ export const ConstraintPanel: React.FC<ConstraintPanelProps> = ({
 }) => {
   const [showWeights, setShowWeights] = useState(false);
 
+  // Local state for debounced slider values
+  const [localMinutes, setLocalMinutes] = useState<number>(
+    constraints.max_minutes || 180
+  );
+  const [localCalories, setLocalCalories] = useState<number>(
+    constraints.max_calories || 1500
+  );
+  const [localProtein, setLocalProtein] = useState<number>(
+    constraints.min_protein_pdv || 0
+  );
+
+  // Sync from props if constraints change externally (e.g. from a preset)
+  useEffect(() => {
+    setLocalMinutes(constraints.max_minutes || 180);
+    setLocalCalories(constraints.max_calories || 1500);
+    setLocalProtein(constraints.min_protein_pdv || 0);
+  }, [
+    constraints.max_minutes,
+    constraints.max_calories,
+    constraints.min_protein_pdv,
+  ]);
+
+  // Debounced slider propagator (300 ms)
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const minsVal = localMinutes >= 180 ? null : localMinutes;
+      const calsVal = localCalories >= 1500 ? null : localCalories;
+      const protVal = localProtein <= 0 ? null : localProtein;
+
+      if (
+        minsVal !== constraints.max_minutes ||
+        calsVal !== constraints.max_calories ||
+        protVal !== constraints.min_protein_pdv
+      ) {
+        onConstraintsChange({
+          ...constraints,
+          max_minutes: minsVal,
+          max_calories: calsVal,
+          min_protein_pdv: protVal,
+        });
+      }
+    }, 300);
+
+    return () => clearTimeout(timer);
+  }, [localMinutes, localCalories, localProtein]);
+
+  const applyPreset = useCallback(
+    (presetKey: "quick" | "protein" | "light" | "allergen" | "reset") => {
+      switch (presetKey) {
+        case "quick":
+          onConstraintsChange({
+            ...constraints,
+            max_minutes: 20,
+          });
+          break;
+        case "protein":
+          onConstraintsChange({
+            ...constraints,
+            min_protein_pdv: 30,
+            max_calories: 650,
+          });
+          break;
+        case "light":
+          onConstraintsChange({
+            ...constraints,
+            max_calories: 400,
+          });
+          break;
+        case "allergen":
+          onConstraintsChange({
+            ...constraints,
+            exclude_allergens: Array.from(
+              new Set([...constraints.exclude_allergens, "dairy", "nuts"])
+            ),
+          });
+          break;
+        case "reset":
+          onConstraintsChange({
+            max_minutes: null,
+            max_calories: null,
+            min_protein_pdv: null,
+            exclude_allergens: [],
+          });
+          break;
+      }
+    },
+    [constraints, onConstraintsChange]
+  );
+
   const toggleAllergen = (id: string) => {
     const active = constraints.exclude_allergens.includes(id);
     const updated = active
@@ -41,45 +126,119 @@ export const ConstraintPanel: React.FC<ConstraintPanelProps> = ({
     onConstraintsChange({ ...constraints, exclude_allergens: updated });
   };
 
-  const handleWeightChange = (
-    key: keyof SolverWeights,
-    val: number
-  ) => {
-    // Rebalance so alpha + beta + gamma = 1.0
+  const handleWeightChange = (key: keyof SolverWeights, val: number) => {
     const current = { ...weights, [key]: val };
-    const total = current.alpha_coverage + current.beta_jaccard + current.gamma_idf;
+    const total =
+      current.alpha_coverage + current.beta_jaccard + current.gamma_idf;
     if (total > 0) {
       onWeightsChange({
         alpha_coverage: parseFloat((current.alpha_coverage / total).toFixed(2)),
         beta_jaccard: parseFloat((current.beta_jaccard / total).toFixed(2)),
-        gamma_idf: parseFloat((1 - (current.alpha_coverage / total) - (current.beta_jaccard / total)).toFixed(2)),
+        gamma_idf: parseFloat(
+          (
+            1 -
+            current.alpha_coverage / total -
+            current.beta_jaccard / total
+          ).toFixed(2)
+        ),
       });
     }
   };
 
   return (
-    <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-5 space-y-5">
+    <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-5">
       <div>
-        <h2 className="text-lg font-bold text-slate-800 flex items-center gap-2">
-          <span>⚙️</span> Hard Constraints & Solver Tuning
+        <h2 className="text-base font-black text-slate-800 flex items-center gap-2">
+          <span>⚙️</span> Hard Limits & Solver Tuning
         </h2>
         <p className="text-xs text-slate-500">
           Enforce strict bounds on time, calories, allergens, and scoring
         </p>
       </div>
 
-      {/* Algorithm Selector */}
+      {/* One-Click Hard Limit Presets */}
       <div className="space-y-1.5">
-        <label className="text-xs font-bold text-slate-700 uppercase tracking-wide">
-          Scoring Algorithm
+        <div className="flex items-center justify-between text-xs">
+          <span className="font-bold text-slate-700 uppercase tracking-wide text-[11px]">
+            Hard Constraint Presets
+          </span>
+          <button
+            type="button"
+            onClick={() => applyPreset("reset")}
+            className="text-[11px] text-slate-500 hover:text-slate-800 font-semibold transition-colors"
+          >
+            Reset Limits
+          </button>
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+          <button
+            type="button"
+            onClick={() => applyPreset("quick")}
+            className={`px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-all text-left flex flex-col ${
+              constraints.max_minutes === 20
+                ? "bg-emerald-50 border-emerald-400 text-emerald-900 shadow-xs"
+                : "bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100"
+            }`}
+          >
+            <span>⚡ Quick Prep</span>
+            <span className="text-[10px] font-normal text-slate-500">≤ 20 mins</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => applyPreset("protein")}
+            className={`px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-all text-left flex flex-col ${
+              constraints.min_protein_pdv === 30
+                ? "bg-emerald-50 border-emerald-400 text-emerald-900 shadow-xs"
+                : "bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100"
+            }`}
+          >
+            <span>💪 High Protein</span>
+            <span className="text-[10px] font-normal text-slate-500">≥ 30% PDV</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => applyPreset("light")}
+            className={`px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-all text-left flex flex-col ${
+              constraints.max_calories === 400
+                ? "bg-emerald-50 border-emerald-400 text-emerald-900 shadow-xs"
+                : "bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100"
+            }`}
+          >
+            <span>🥗 Calorie Cap</span>
+            <span className="text-[10px] font-normal text-slate-500">≤ 400 kcal</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => applyPreset("allergen")}
+            className={`px-2.5 py-1.5 rounded-xl text-xs font-bold border transition-all text-left flex flex-col ${
+              constraints.exclude_allergens.includes("dairy") &&
+              constraints.exclude_allergens.includes("nuts")
+                ? "bg-emerald-50 border-emerald-400 text-emerald-900 shadow-xs"
+                : "bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100"
+            }`}
+          >
+            <span>🚫 Clean Allergen</span>
+            <span className="text-[10px] font-normal text-slate-500">No Dairy/Nuts</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Algorithm Selector */}
+      <div className="space-y-1.5 pt-1">
+        <label
+          htmlFor="algorithm-select"
+          className="text-xs font-bold text-slate-700 uppercase tracking-wide text-[11px]"
+        >
+          Scoring Formulation
         </label>
         <select
+          id="algorithm-select"
           value={algorithm}
           onChange={(e) => onAlgorithmChange(e.target.value as AlgorithmType)}
-          className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 bg-white font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
+          className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-slate-300 bg-white font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
         >
           <option value="proposed_idf_solver">
-            Proposed Solver (Coverage + Jaccard + IDF Retention)
+            Proposed IDF Solver (Coverage + Jaccard + IDF Retention)
           </option>
           <option value="tfidf_cosine">Baseline 1: Standard TF-IDF + Cosine</option>
           <option value="unweighted_jaccard">Baseline 2: Unweighted Jaccard</option>
@@ -87,14 +246,14 @@ export const ConstraintPanel: React.FC<ConstraintPanelProps> = ({
         </select>
       </div>
 
-      {/* Range Sliders */}
+      {/* Range Sliders with Debounced Values */}
       <div className="space-y-4 pt-1">
         {/* Max Minutes */}
         <div className="space-y-1">
           <div className="flex justify-between text-xs font-semibold text-slate-700">
-            <span>Max Prep Time:</span>
+            <span>Max Prep Time Limit:</span>
             <span className="text-emerald-700 font-bold">
-              {constraints.max_minutes ? `${constraints.max_minutes} mins` : "Any"}
+              {localMinutes >= 180 ? "No Limit" : `${localMinutes} mins`}
             </span>
           </div>
           <input
@@ -102,13 +261,12 @@ export const ConstraintPanel: React.FC<ConstraintPanelProps> = ({
             min="10"
             max="180"
             step="5"
-            value={constraints.max_minutes || 180}
-            onChange={(e) =>
-              onConstraintsChange({
-                ...constraints,
-                max_minutes: parseInt(e.target.value),
-              })
-            }
+            aria-label="Max Preparation Time Limit in minutes"
+            aria-valuemin={10}
+            aria-valuemax={180}
+            aria-valuenow={localMinutes}
+            value={localMinutes}
+            onChange={(e) => setLocalMinutes(parseInt(e.target.value))}
             className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-emerald-600"
           />
         </div>
@@ -116,9 +274,9 @@ export const ConstraintPanel: React.FC<ConstraintPanelProps> = ({
         {/* Max Calories */}
         <div className="space-y-1">
           <div className="flex justify-between text-xs font-semibold text-slate-700">
-            <span>Max Calories:</span>
+            <span>Max Calories Limit:</span>
             <span className="text-emerald-700 font-bold">
-              {constraints.max_calories ? `${constraints.max_calories} kcal` : "Any"}
+              {localCalories >= 1500 ? "No Limit" : `${localCalories} kcal`}
             </span>
           </div>
           <input
@@ -126,13 +284,12 @@ export const ConstraintPanel: React.FC<ConstraintPanelProps> = ({
             min="150"
             max="1500"
             step="25"
-            value={constraints.max_calories || 1500}
-            onChange={(e) =>
-              onConstraintsChange({
-                ...constraints,
-                max_calories: parseFloat(e.target.value),
-              })
-            }
+            aria-label="Max Calories Limit in kcal"
+            aria-valuemin={150}
+            aria-valuemax={1500}
+            aria-valuenow={localCalories}
+            value={localCalories}
+            onChange={(e) => setLocalCalories(parseFloat(e.target.value))}
             className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-emerald-600"
           />
         </div>
@@ -140,9 +297,9 @@ export const ConstraintPanel: React.FC<ConstraintPanelProps> = ({
         {/* Min Protein */}
         <div className="space-y-1">
           <div className="flex justify-between text-xs font-semibold text-slate-700">
-            <span>Min Protein (% PDV):</span>
+            <span>Min Protein Limit:</span>
             <span className="text-emerald-700 font-bold">
-              {constraints.min_protein_pdv ? `${constraints.min_protein_pdv}% PDV` : "0% PDV"}
+              {localProtein <= 0 ? "No Limit" : `${localProtein}% PDV`}
             </span>
           </div>
           <input
@@ -150,13 +307,12 @@ export const ConstraintPanel: React.FC<ConstraintPanelProps> = ({
             min="0"
             max="80"
             step="5"
-            value={constraints.min_protein_pdv || 0}
-            onChange={(e) =>
-              onConstraintsChange({
-                ...constraints,
-                min_protein_pdv: parseFloat(e.target.value),
-              })
-            }
+            aria-label="Minimum Protein PDV Limit"
+            aria-valuemin={0}
+            aria-valuemax={80}
+            aria-valuenow={localProtein}
+            value={localProtein}
+            onChange={(e) => setLocalProtein(parseFloat(e.target.value))}
             className="w-full h-1.5 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-emerald-600"
           />
         </div>
@@ -164,10 +320,10 @@ export const ConstraintPanel: React.FC<ConstraintPanelProps> = ({
 
       {/* Allergen Exclusions */}
       <div className="space-y-2 pt-2 border-t border-slate-100">
-        <label className="text-xs font-bold text-slate-700 uppercase tracking-wide">
+        <label className="text-xs font-bold text-slate-700 uppercase tracking-wide text-[11px]">
           Exclude Allergens (Strict Bitmask)
         </label>
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-3 gap-1.5">
           {ALLERGEN_OPTIONS.map((item) => {
             const isExcluded = constraints.exclude_allergens.includes(item.id);
             return (
@@ -175,20 +331,22 @@ export const ConstraintPanel: React.FC<ConstraintPanelProps> = ({
                 key={item.id}
                 type="button"
                 onClick={() => toggleAllergen(item.id)}
-                className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-all text-center ${
+                className={`px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-all text-center ${
                   isExcluded
-                    ? "bg-rose-50 border-rose-300 text-rose-700 shadow-sm"
+                    ? "bg-rose-50 border-rose-300 text-rose-700 shadow-xs"
                     : "bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100"
                 }`}
+                aria-pressed={isExcluded}
               >
-                {isExcluded ? "🚫 " : ""}{item.label}
+                {isExcluded ? "🚫 " : ""}
+                {item.label}
               </button>
             );
           })}
         </div>
       </div>
 
-      {/* Advanced Weight Tuner Collapsible */}
+      {/* Advanced Solver Weights Tuner */}
       {algorithm === "proposed_idf_solver" && (
         <div className="pt-2 border-t border-slate-100">
           <button
@@ -201,7 +359,7 @@ export const ConstraintPanel: React.FC<ConstraintPanelProps> = ({
           </button>
 
           {showWeights && (
-            <div className="mt-3 p-3 bg-slate-50 rounded-lg border border-slate-200 space-y-3">
+            <div className="mt-3 p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-3">
               <div className="space-y-1">
                 <div className="flex justify-between text-xs text-slate-600">
                   <span>Pantry Coverage (&alpha;):</span>
@@ -214,7 +372,10 @@ export const ConstraintPanel: React.FC<ConstraintPanelProps> = ({
                   step="0.05"
                   value={weights.alpha_coverage}
                   onChange={(e) =>
-                    handleWeightChange("alpha_coverage", parseFloat(e.target.value))
+                    handleWeightChange(
+                      "alpha_coverage",
+                      parseFloat(e.target.value)
+                    )
                   }
                   className="w-full h-1 bg-slate-300 rounded appearance-none cursor-pointer accent-emerald-600"
                 />
@@ -232,7 +393,10 @@ export const ConstraintPanel: React.FC<ConstraintPanelProps> = ({
                   step="0.05"
                   value={weights.beta_jaccard}
                   onChange={(e) =>
-                    handleWeightChange("beta_jaccard", parseFloat(e.target.value))
+                    handleWeightChange(
+                      "beta_jaccard",
+                      parseFloat(e.target.value)
+                    )
                   }
                   className="w-full h-1 bg-slate-300 rounded appearance-none cursor-pointer accent-emerald-600"
                 />

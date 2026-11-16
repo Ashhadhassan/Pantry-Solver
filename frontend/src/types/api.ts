@@ -102,6 +102,7 @@ export interface RecommendationMetadata {
   total_candidates_indexed: number;
   candidates_after_constraints: number;
   execution_time_ms: number;
+  unrecognized_ingredients?: string[];
 }
 
 export interface RecommendationResponse {

@@ -11,6 +11,7 @@ DATA_RAW_DIR = BASE_DIR / "data_raw"
 
 # Artifact file paths
 RECIPES_CLEAN_PATH = ARTIFACTS_DIR / "recipes_clean.parquet"
+RECIPES_CLEAN_PKL_PATH = ARTIFACTS_DIR / "recipes_clean.pkl"
 INVERTED_INDEX_PATH = ARTIFACTS_DIR / "inverted_index.pkl"
 IDF_DICT_PATH = ARTIFACTS_DIR / "idf_dictionary.pkl"
 TFIDF_BASELINE_PATH = ARTIFACTS_DIR / "tfidf_baseline.pkl"
