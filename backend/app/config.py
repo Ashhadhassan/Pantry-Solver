@@ -27,6 +27,16 @@ DEFAULT_ALPHA_COVERAGE = 0.35
 DEFAULT_BETA_JACCARD = 0.15
 DEFAULT_GAMMA_IDF = 0.50
 
+# Additive smoothing (pseudo-ingredients) applied to the coverage and IDF-retention terms of the
+# proposed score: S = matched / (|R| + lambda). It stops tiny recipes (2-4 ingredients) from
+# winning merely because they are trivially "100% covered". Selected on a validation split.
+SMOOTHING_LAMBDA = 3.0
+
+# Use the IDF-weighted Jaccard  IDF(P n R) / IDF(P u R)  in the proposed score (the unweighted
+# Jaccard baseline is unaffected). A shared rare ingredient then counts for more than a shared
+# staple, and a pantry full of unused staples is penalised less than one full of unused rarities.
+IDF_WEIGHTED_JACCARD = True
+
 # Bayesian rating smoothing constant m
 BAYESIAN_M = 10.0
 
