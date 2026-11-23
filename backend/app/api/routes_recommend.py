@@ -44,13 +44,13 @@ async def recommend_recipes(
     # 3. Algorithm Scoring
     algo = payload.algorithm.lower().strip()
     if algo == "proposed_idf_solver":
-        ranked = scorer.score_proposed_solver(c_pruned, pantry_ids, payload.weights)
+        ranked = scorer.score_proposed_solver(c_pruned, pantry_ids, payload.weights, limit=payload.top_k)
     elif algo == "tfidf_cosine":
-        ranked = scorer.score_baseline_tfidf_cosine(c_pruned, payload.pantry)
+        ranked = scorer.score_baseline_tfidf_cosine(c_pruned, pantry_ids, limit=payload.top_k)
     elif algo == "unweighted_jaccard":
-        ranked = scorer.score_baseline_unweighted_jaccard(c_pruned, pantry_ids)
+        ranked = scorer.score_baseline_unweighted_jaccard(c_pruned, pantry_ids, limit=payload.top_k)
     elif algo == "popularity":
-        ranked = scorer.score_baseline_popularity(c_pruned, pantry_ids)
+        ranked = scorer.score_baseline_popularity(c_pruned, pantry_ids, limit=payload.top_k)
     else:
         raise HTTPException(
             status_code=400,
