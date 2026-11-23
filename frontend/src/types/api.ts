@@ -48,6 +48,8 @@ export interface ScoreBreakdown {
   jaccard_similarity: number;
   idf_retention_score: number;
   popularity_bayesian: number;
+  pantry_idf_total?: number;
+  smoothing_lambda?: number;
 }
 
 export interface NutritionInfo {
