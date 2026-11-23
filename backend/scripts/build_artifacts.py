@@ -55,6 +55,13 @@ PLURAL_MAP = {
     "crumbs": "crumb",
 }
 
+# Tokens that end in "s" but are already singular
+NO_SINGULARIZE = {
+    "couscous", "hummus", "molasses", "asparagus", "lemongrass", "watercress",
+    "citrus", "swiss", "bass", "cress", "grits", "oats", "hominy", "lentils",
+    "brussels", "gras", "bulgur", "harissa", "chorizo", "tahini", "swiss",
+}
+
 STOP_PREFIXES = [
     "fresh", "freshly", "chopped", "diced", "sliced", "minced", "crushed",
     "grated", "shredded", "melted", "ground", "dried", "dry", "whole",
@@ -85,7 +92,8 @@ ALLERGEN_KEYWORDS = {
     "contains_shellfish": [
         "shrimp", "crab", "lobster", "prawn", "prawns", "clam", "clams",
         "mussel", "mussels", "oyster", "oysters", "scallop", "scallops",
-        "squid"
+        "squid",
+        "shellfish", "crawfish", "crayfish", "langoustine", "cockle"
     ],
     "contains_soy": [
         "soy", "soybean", "tofu", "edamame", "miso", "tempeh", "soy milk",
@@ -113,13 +121,19 @@ def clean_ingredient_string(raw: str) -> str:
     # Lemmatize plural tokens
     cleaned_tokens = []
     for token in tokens:
-        if token in PLURAL_MAP:
+        if token in NO_SINGULARIZE:
+            cleaned_tokens.append(token)
+        elif token in PLURAL_MAP:
             cleaned_tokens.append(PLURAL_MAP[token])
         elif token.endswith("ies") and len(token) > 4:
             cleaned_tokens.append(token[:-3] + "y")
         elif token.endswith("es") and len(token) > 4 and token[:-2] in PLURAL_MAP.values():
             cleaned_tokens.append(token[:-2])
-        elif token.endswith("s") and len(token) > 3 and not token.endswith("ss"):
+        elif token.endswith("oes") and len(token) > 4:
+            cleaned_tokens.append(token[:-2])
+        elif token.endswith(("ches", "shes", "xes")) and len(token) > 4:
+            cleaned_tokens.append(token[:-2])
+        elif token.endswith("s") and len(token) > 3 and not token.endswith(("ss", "us", "is")):
             cleaned_tokens.append(token[:-1])
         else:
             cleaned_tokens.append(token)
@@ -416,7 +430,17 @@ def generate_rich_sample_dataset() -> tuple:
     return df_recipes, df_interactions
 
 
-def build_artifacts(raw_recipes_path: Path, raw_interactions_path: Path, artifacts_dir: Path):
+def _canon_allergen_chunk(ing_lists):
+    """Worker: canonicalize ingredient lists and tag allergens for one chunk of recipes."""
+    canon = [[clean_ingredient_string(item) for item in lst] for lst in ing_lists]
+    return canon, [check_allergens(c) for c in canon]
+
+
+def default_build_workers() -> int:
+    return max(1, min(4, (os.cpu_count() or 2) - 1))
+
+
+def build_artifacts(raw_recipes_path: Path, raw_interactions_path: Path, artifacts_dir: Path, workers: int = 1):
     """Main pipeline for offline data engineering and indexing."""
     print("=" * 70)
     print("Starting Offline Data Engineering & Indexing Pipeline")
@@ -459,6 +483,11 @@ def build_artifacts(raw_recipes_path: Path, raw_interactions_path: Path, artifac
     df["ingredients"] = df["ingredients"].apply(parse_list_col)
     df["steps"] = df["steps"].apply(parse_list_col)
 
+    import string as _string
+    df["name"] = df["name"].fillna("").astype(str).apply(lambda n: _string.capwords(" ".join(n.split())))
+    df = df[df["name"].str.len() > 0].copy()
+    df["steps"] = df["steps"].apply(lambda st: [x.strip()[:1].upper() + x.strip()[1:] for x in st if str(x).strip()])
+    df = df.drop_duplicates(subset="id").copy()
     df = df[df["ingredients"].apply(len) >= 2].copy()
     df = df[df["steps"].apply(len) >= 1].copy()
 
@@ -481,9 +510,18 @@ def build_artifacts(raw_recipes_path: Path, raw_interactions_path: Path, artifac
     canonical_ingredient_lists = []
     vocab_counter = {}
 
-    for ing_list in df["ingredients"]:
-        cleaned = [clean_ingredient_string(item) for item in ing_list]
-        canonical_ingredient_lists.append(cleaned)
+    ing_lists = df["ingredients"].tolist()
+    chunks = [ing_lists[i:i + 5000] for i in range(0, len(ing_lists), 5000)]
+    if workers > 1 and len(chunks) > 1:
+        from concurrent.futures import ProcessPoolExecutor
+        print(f"[*] Canonicalizing + allergen tagging on {workers} worker processes...")
+        with ProcessPoolExecutor(max_workers=workers) as ex:
+            parts = list(ex.map(_canon_allergen_chunk, chunks))
+    else:
+        parts = [_canon_allergen_chunk(c) for c in chunks]
+    canonical_ingredient_lists = [c for canon, _ in parts for c in canon]
+    allergen_records = [a for _, al in parts for a in al]
+    for cleaned in canonical_ingredient_lists:
         for c in set(cleaned):
             vocab_counter[c] = vocab_counter.get(c, 0) + 1
 
@@ -504,13 +542,14 @@ def build_artifacts(raw_recipes_path: Path, raw_interactions_path: Path, artifac
 
     # 4. Deterministic Allergen Tagging
     print("[*] Deterministic Allergen bitmask tagging...")
-    allergen_records = [check_allergens(items) for items in df["ingredients_canonical"]]
     allergen_df = pd.DataFrame(allergen_records)
     for col in allergen_df.columns:
         df[col] = allergen_df[col].astype(bool)
 
     # 5. Popularity Aggregation (Bayesian average rating)
     print("[*] Aggregating interactions and computing Bayesian Popularity scores (m=10)...")
+    if not df_interactions.empty and "rating" in df_interactions.columns:
+        df_interactions = df_interactions[df_interactions["rating"] > 0]
     if not df_interactions.empty and "recipe_id" in df_interactions.columns:
         agg = df_interactions.groupby("recipe_id")["rating"].agg(["count", "mean"]).reset_index()
         agg.columns = ["id", "review_count", "mean_rating"]
@@ -550,10 +589,16 @@ def build_artifacts(raw_recipes_path: Path, raw_interactions_path: Path, artifac
         idf_dictionary[ing_id] = idf_val
         idf_values_list.append(idf_val)
 
-    # Calculate 33rd and 66th percentiles for rarity tiers
-    q33 = float(np.percentile(idf_values_list, 33))
-    q66 = float(np.percentile(idf_values_list, 66))
-    print(f"[*] IDF Rarity Tiers: Q33={q33:.2f}, Q66={q66:.2f}")
+    # Rarity tiers: occurrence-weighted 33rd / 66th percentiles of IDF, so each tier covers
+    # roughly one third of all ingredient slots across recipes (not one third of vocabulary
+    # entries, which would be dominated by thousands of one-off ingredient strings).
+    idf_arr = np.array([idf_dictionary[i] for i in range(V_size)])
+    cnt_arr = np.array([len(inverted_index[i]) for i in range(V_size)], dtype=np.float64)
+    ordr = np.argsort(idf_arr, kind="stable")
+    cum = np.cumsum(cnt_arr[ordr]) / cnt_arr.sum()
+    q33 = float(idf_arr[ordr][np.searchsorted(cum, 0.33)])
+    q66 = float(idf_arr[ordr][np.searchsorted(cum, 0.66)])
+    print(f"[*] IDF Rarity Tiers (occurrence-weighted): Q33={q33:.2f}, Q66={q66:.2f}")
 
     # Build autocomplete items for ingredient_vocab.json
     autocomplete_list = []
@@ -590,18 +635,22 @@ def build_artifacts(raw_recipes_path: Path, raw_interactions_path: Path, artifac
         "autocomplete": autocomplete_list
     }
 
-    # 8. Baseline 1: TF-IDF Baseline Vectorizer
-    print("[*] Fitting Baseline 1 TF-IDF Vectorizer...")
-    corpus = [" ".join(items) for items in df["ingredients_canonical"]]
-    tfidf_vectorizer = TfidfVectorizer(
-        vocabulary=sorted_vocab,
-        token_pattern=r"(?u)\b[\w-]+\b",
-        norm="l2"
-    )
-    tfidf_matrix = tfidf_vectorizer.fit_transform(corpus)
+    # 8. Baseline 1: TF-IDF over ingredient-level terms (each canonical ingredient is one term)
+    print("[*] Fitting Baseline 1 TF-IDF model (ingredient-level terms)...")
+    from scipy import sparse
+    from sklearn.feature_extraction.text import TfidfTransformer
+    id_lists = df["ingredient_ids"].tolist()
+    rows = np.repeat(np.arange(len(id_lists)), [len(x) for x in id_lists])
+    cols = np.concatenate([np.asarray(x, dtype=np.int64) for x in id_lists])
+    inc = sparse.csr_matrix((np.ones(cols.size, dtype=np.float32), (rows, cols)), shape=(len(id_lists), V_size))
+    inc.sum_duplicates()
+    inc.data[:] = 1.0
+    transformer = TfidfTransformer(norm="l2", smooth_idf=True)
+    tfidf_matrix = transformer.fit_transform(inc).tocsr()
     tfidf_artifact = {
-        "vectorizer": tfidf_vectorizer,
-        "tfidf_matrix": tfidf_matrix
+        "vectorizer": None,
+        "tfidf_matrix": tfidf_matrix,
+        "idf": transformer.idf_.astype(np.float32),
     }
 
     # 9. Save Artifacts
@@ -654,10 +703,13 @@ if __name__ == "__main__":
     parser.add_argument("--recipes", type=str, default="data_raw/RAW_recipes.csv")
     parser.add_argument("--interactions", type=str, default="data_raw/RAW_interactions.csv")
     parser.add_argument("--artifacts", type=str, default="artifacts")
+    parser.add_argument("--workers", type=int, default=default_build_workers(),
+                        help="parallel worker processes for ingredient cleaning (1 = single process)")
     args = parser.parse_args()
 
     build_artifacts(
         raw_recipes_path=Path(args.recipes),
         raw_interactions_path=Path(args.interactions),
-        artifacts_dir=Path(args.artifacts)
+        artifacts_dir=Path(args.artifacts),
+        workers=args.workers
     )
