@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { UserConstraints, SolverWeights, AlgorithmType } from "../types/api";
 
 interface ConstraintPanelProps {
