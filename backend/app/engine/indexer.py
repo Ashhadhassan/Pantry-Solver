@@ -21,6 +21,14 @@ class CandidateIndexer:
         self.name_to_id = name_to_id
         self.id_to_name = id_to_name
         self.total_recipes = len(recipes_df)
+        # Contiguous numpy columns so pruning never copies DataFrame rows.
+        self._minutes = recipes_df["minutes"].to_numpy()
+        self._calories = recipes_df["calories"].to_numpy()
+        self._protein = recipes_df["protein_pdv"].to_numpy()
+        self._allergen = {
+            c: recipes_df[c].to_numpy(dtype=bool)
+            for c in recipes_df.columns if c.startswith("contains_")
+        }
 
     def resolve_pantry_ids(self, pantry_names: List[str]) -> Tuple[List[int], List[str]]:
         """
@@ -54,9 +62,11 @@ class CandidateIndexer:
         if not candidate_subsets:
             return np.array([], dtype=np.int32)
 
-        # Vectorized union and deduplication
-        c_0 = np.unique(np.concatenate(candidate_subsets))
-        return c_0
+        # Union via boolean mask (O(|union|) with no sort); output is ascending row order
+        mask = np.zeros(self.total_recipes, dtype=bool)
+        for sub in candidate_subsets:
+            mask[sub] = True
+        return np.flatnonzero(mask).astype(np.int32)
 
     def prune_candidates(self, candidate_indices: np.ndarray, constraints: Optional[UserConstraints]) -> np.ndarray:
         """
@@ -70,26 +80,20 @@ class CandidateIndexer:
         if constraints is None:
             return candidate_indices
 
-        cand_df = self.df.iloc[candidate_indices]
-        mask = np.ones(len(cand_df), dtype=bool)
+        mask = np.ones(candidate_indices.size, dtype=bool)
 
-        # Max preparation time filter
         if constraints.max_minutes is not None and constraints.max_minutes > 0:
-            mask &= (cand_df["minutes"].values <= constraints.max_minutes)
+            mask &= self._minutes[candidate_indices] <= constraints.max_minutes
 
-        # Max calories filter
         if constraints.max_calories is not None and constraints.max_calories > 0:
-            mask &= (cand_df["calories"].values <= constraints.max_calories)
+            mask &= self._calories[candidate_indices] <= constraints.max_calories
 
-        # Min protein PDV filter
         if constraints.min_protein_pdv is not None and constraints.min_protein_pdv > 0:
-            mask &= (cand_df["protein_pdv"].values >= constraints.min_protein_pdv)
+            mask &= self._protein[candidate_indices] >= constraints.min_protein_pdv
 
-        # Exclude allergens bitmasks
-        if constraints.exclude_allergens:
-            for allergen in constraints.exclude_allergens:
-                col_name = f"contains_{allergen.lower().strip()}"
-                if col_name in cand_df.columns:
-                    mask &= (~cand_df[col_name].values)
+        for allergen in constraints.exclude_allergens or []:
+            col = self._allergen.get(f"contains_{allergen.lower().strip()}")
+            if col is not None:
+                mask &= ~col[candidate_indices]
 
         return candidate_indices[mask]
