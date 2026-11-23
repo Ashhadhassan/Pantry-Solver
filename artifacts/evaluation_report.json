@@ -1,36 +1,36 @@
 {
-  "total_simulated_sessions": 100,
+  "total_simulated_sessions": 992,
   "algorithms": {
     "proposed_idf_solver": {
-      "hit_at_5": 0.59,
-      "hit_at_10": 0.93,
-      "mrr": 0.337,
-      "mmic_at_5": 0.42,
-      "mmic_at_10": 1.04,
-      "cvr": 1.0
-    },
-    "tfidf_cosine": {
-      "hit_at_5": 0.59,
-      "hit_at_10": 0.79,
-      "mrr": 0.344,
-      "mmic_at_5": 0.98,
-      "mmic_at_10": 1.57,
-      "cvr": 1.0
-    },
-    "unweighted_jaccard": {
-      "hit_at_5": 0.63,
-      "hit_at_10": 0.92,
-      "mrr": 0.342,
-      "mmic_at_5": 0.49,
+      "hit_at_5": 0.627,
+      "hit_at_10": 0.708,
+      "mrr": 0.443,
+      "mmic_at_5": 0.88,
       "mmic_at_10": 1.09,
       "cvr": 1.0
     },
+    "tfidf_cosine": {
+      "hit_at_5": 0.777,
+      "hit_at_10": 0.846,
+      "mrr": 0.599,
+      "mmic_at_5": 1.91,
+      "mmic_at_10": 2.3,
+      "cvr": 1.0
+    },
+    "unweighted_jaccard": {
+      "hit_at_5": 0.56,
+      "hit_at_10": 0.637,
+      "mrr": 0.446,
+      "mmic_at_5": 2.95,
+      "mmic_at_10": 3.36,
+      "cvr": 1.0
+    },
     "popularity": {
-      "hit_at_5": 0.1,
-      "hit_at_10": 0.32,
-      "mrr": 0.117,
-      "mmic_at_5": 3.52,
-      "mmic_at_10": 3.22,
+      "hit_at_5": 0.008,
+      "hit_at_10": 0.009,
+      "mrr": 0.006,
+      "mmic_at_5": 7.05,
+      "mmic_at_10": 6.77,
       "cvr": 1.0
     }
   },
@@ -38,9 +38,16 @@
     "alpha_coverage": 0.35,
     "beta_jaccard": 0.15,
     "gamma_idf": 0.5,
+    "bayesian_m": 10.0,
     "retention_rho": [
       0.7,
       0.85
-    ]
+    ],
+    "history_source": "real_user_interactions",
+    "history_length": 2,
+    "corpus_recipes": 227482,
+    "vocabulary_size": 12380,
+    "mean_candidates_per_session": 54379.0,
+    "seed": 42
   }
 }
