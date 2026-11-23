@@ -56,7 +56,7 @@ export const EvalDashboard: React.FC = () => {
               <span>📊</span> Offline Benchmark & Simulation Dashboard
             </h2>
             <p className="text-xs text-slate-500">
-              Leave-One-Out Synthetic Pantry Simulation across {data.total_simulated_sessions.toLocaleString()} sessions
+              Temporal leave-one-out on real Food.com user histories across {data.total_simulated_sessions.toLocaleString()} sessions
             </p>
           </div>
           <span className="text-xs px-3 py-1 bg-blue-100 text-blue-800 font-bold rounded-full">
@@ -203,7 +203,7 @@ export const EvalDashboard: React.FC = () => {
           Simulation Methodology (Section 7.1)
         </div>
         <p className="leading-relaxed">
-          Synthetic sessions are formed by sampling a 5-star target recipe, retaining 70-85% of its ingredients (preferentially dropping low-to-medium IDF staples), and combining them with background recipes from historical interactions. The solver must accurately retrieve and rank the target while minimizing missing ingredients.
+          Each session holds out a user's most recent liked recipe (rating 4+) as the target. The simulated pantry is the ingredients of the user's two previous liked recipes plus a random 70-85% of the target's ingredients. Hit@K and MRR measure how well each method recovers the held-out recipe; MMIC is the mean number of missing ingredients in the top results (lower is easier to cook). CVR re-checks every recommendation against all constraints and is 100% by construction.
         </p>
       </div>
     </div>
