@@ -1,14 +1,74 @@
 """
 Core Scoring Engine implementing the Proposed Set-Theoretic & IDF Solver
 and the Three Benchmark Baselines (TF-IDF Cosine, Unweighted Jaccard, Bayesian Popularity).
-Implements Section 3.2 and Section 3.3 of the System Implementation Document.
+
+All scoring is fully vectorized over a sparse recipe x ingredient incidence matrix so a
+query against ~227k recipes costs a few sparse mat-vecs instead of a Python loop per
+candidate. Ranking is deterministic: score (2 d.p.) descending, then Bayesian popularity
+descending, then candidate order (ascending recipe row index).
 """
 
-from typing import List, Dict, Any, Tuple
+from typing import List, Dict, Any, Optional
 import numpy as np
 import pandas as pd
-from sklearn.metrics.pairwise import cosine_similarity
+from scipy import sparse
+
+from backend.app import config
 from backend.app.schemas import SolverWeights, ScoreBreakdown
+
+DEFAULT_LIMIT = 100
+
+
+class Scored:
+    """Scores for a filtered candidate set, with deterministic ordering helpers."""
+
+    def __init__(self, cand, scores, pop, inter, size, s_cov, s_jac, s_idf, smoothing=0.0, pantry_idf=0.0):
+        self.cand = cand          # recipe row indices
+        self.scores = scores      # final 0-100 score (rounded to 2 d.p.)
+        self.inter = inter        # |P intersect R|
+        self.size = size          # |R|
+        self.s_cov = s_cov
+        self.s_jac = s_jac
+        self.s_idf = s_idf
+        self.pop = pop
+        self.smoothing = smoothing
+        self.pantry_idf = pantry_idf
+        # Single integer sort key: score (2 d.p.) major, popularity (4 d.p.) minor.
+        self.key = (
+            np.round(scores * 100.0).astype(np.int64) * 1_000_000
+            + np.round(pop * 10_000.0).astype(np.int64)
+        )
+
+    def __len__(self) -> int:
+        return int(self.cand.size)
+
+    def order(self, limit: Optional[int] = None) -> np.ndarray:
+        """Positions (into self.cand) in rank order; top `limit` only when given."""
+        n = len(self)
+        if n == 0:
+            return np.empty(0, dtype=np.int64)
+        neg = -self.key
+        if limit is None or limit >= n:
+            return np.argsort(neg, kind="stable")
+        kth = np.partition(neg, limit - 1)[limit - 1]
+        sel = np.flatnonzero(neg <= kth)  # ascending position => deterministic ties
+        sel = sel[np.argsort(neg[sel], kind="stable")]
+        return sel[:limit]
+
+    def top_rows(self, k: int) -> np.ndarray:
+        """Recipe row indices of the top-k ranked candidates."""
+        return self.cand[self.order(k)]
+
+    def rank_of_row(self, row_idx: int) -> Optional[int]:
+        """1-based rank of a recipe row, or None if it is not in the candidate set."""
+        pos = np.flatnonzero(self.cand == row_idx)
+        if pos.size == 0:
+            return None
+        p = int(pos[0])
+        k = self.key[p]
+        ahead = int(np.count_nonzero(self.key > k))
+        ties_before = int(np.count_nonzero(self.key[:p] == k))
+        return ahead + ties_before + 1
 
 
 class RecipeScorer:
@@ -21,27 +81,69 @@ class RecipeScorer:
         self,
         recipes_df: pd.DataFrame,
         idf_dict: Dict[int, float],
-        tfidf_artifact: Dict[str, Any]
+        tfidf_artifact: Optional[Dict[str, Any]] = None
     ):
         self.df = recipes_df
         self.idf_dict = idf_dict
-        self.tfidf_vectorizer = tfidf_artifact.get("vectorizer")
+        n = len(recipes_df)
+        self.V = (max(idf_dict) + 1) if idf_dict else 1
+
+        # Binary recipe x ingredient incidence matrix (set semantics).
+        id_lists = recipes_df["ingredient_ids"].tolist()
+        lens = np.fromiter((len(set(x)) for x in id_lists), dtype=np.int64, count=n)
+        rows = np.repeat(np.arange(n), [len(x) for x in id_lists])
+        cols = np.concatenate([np.asarray(x, dtype=np.int64) for x in id_lists]) if n else np.empty(0, np.int64)
+        m = sparse.csr_matrix((np.ones(cols.size, dtype=np.float32), (rows, cols)), shape=(n, self.V))
+        m.sum_duplicates()
+        m.data[:] = 1.0
+        self.M = m
+        self.size = np.diff(m.indptr).astype(np.int64)
+        del lens
+
+        self.idf_vec = np.ones(self.V, dtype=np.float32)
+        for k, v in idf_dict.items():
+            self.idf_vec[k] = v
+        self.recipe_idf_sum = np.asarray(m @ self.idf_vec).ravel()
+        self.pop = recipes_df["popularity_score"].to_numpy(dtype=np.float64) \
+            if "popularity_score" in recipes_df.columns else np.full(n, 4.5)
+
+        # TF-IDF baseline matrix (l2-normalized) over ingredient-level terms.
+        tfidf_artifact = tfidf_artifact or {}
         self.tfidf_matrix = tfidf_artifact.get("tfidf_matrix")
+        self.tfidf_idf = tfidf_artifact.get("idf")
+        if self.tfidf_matrix is None or self.tfidf_idf is None or self.tfidf_matrix.shape[0] != n:
+            from sklearn.feature_extraction.text import TfidfTransformer
+            tr = TfidfTransformer(norm="l2", smooth_idf=True)
+            self.tfidf_matrix = tr.fit_transform(m).tocsr()
+            self.tfidf_idf = tr.idf_
 
-    def score_proposed_solver(
-        self,
-        candidate_indices: np.ndarray,
-        pantry_ids: List[int],
-        weights: SolverWeights
-    ) -> List[Dict[str, Any]]:
-        """
-        Step 3.2: Proposed Set-Theoretic & IDF Scoring Engine.
-        MatchScore(P, R) = 100 * (alpha * S_cov + beta * S_jac + gamma * S_idf)
-        """
-        if candidate_indices.size == 0 or not pantry_ids:
-            return []
+    # ------------------------------------------------------------------ helpers
+    def _pantry_vec(self, pantry_ids: List[int]) -> np.ndarray:
+        v = np.zeros(self.V, dtype=np.float32)
+        ids = [i for i in set(pantry_ids) if 0 <= i < self.V]
+        v[ids] = 1.0
+        return v
 
-        # Normalize weights so alpha + beta + gamma = 1.0
+    def _mask_valid(self, cand: np.ndarray) -> np.ndarray:
+        return cand[self.size[cand] > 0]
+
+    # ------------------------------------------------------------- vectorized API
+    def compute_proposed(self, cand: np.ndarray, pantry_ids: List[int], weights: SolverWeights,
+                         smoothing: Optional[float] = None, idf_jaccard: Optional[bool] = None) -> Scored:
+        """
+        MatchScore(P, R) = 100 * (alpha*C + beta*J + gamma*W) with additive smoothing lambda:
+          C = |P n R| / (|R| + lambda)                      (smoothed pantry coverage)
+          J = IDF(P n R) / IDF(P u R)                       (IDF-weighted Jaccard; plain |P n R|/|P u R| if disabled)
+          W = IDF(P n R) / (IDF(R) + lambda * mean_IDF(R))  (smoothed IDF retention)
+        lambda = 0 recovers the unsmoothed formula. The breakdown reports the plain ratios.
+        """
+        lam = config.SMOOTHING_LAMBDA if smoothing is None else float(smoothing)
+        use_idf_j = config.IDF_WEIGHTED_JACCARD if idf_jaccard is None else bool(idf_jaccard)
+        cand = self._mask_valid(np.asarray(cand, dtype=np.int64))
+        pv = self._pantry_vec(pantry_ids)
+        if cand.size == 0 or pv.sum() == 0:
+            return self._empty()
+
         tot_w = weights.alpha_coverage + weights.beta_jaccard + weights.gamma_idf
         if tot_w <= 0:
             alpha, beta, gamma = 0.35, 0.15, 0.50
@@ -50,200 +152,155 @@ class RecipeScorer:
             beta = weights.beta_jaccard / tot_w
             gamma = weights.gamma_idf / tot_w
 
-        P_set = set(pantry_ids)
-        scored_candidates = []
+        both = self.M @ np.stack([pv, pv * self.idf_vec], axis=1)  # one pass over the matrix
+        inter_all, idf_inter_all = both[:, 0], both[:, 1]
+        inter = inter_all[cand].astype(np.float64)
+        size = self.size[cand].astype(np.float64)
+        n_p = float(pv.sum())
+        union = n_p + size - inter
 
-        cand_df = self.df.iloc[candidate_indices]
+        s_cov = inter / size
+        rec_idf = self.recipe_idf_sum[cand].astype(np.float64)
+        idf_inter = idf_inter_all[cand].astype(np.float64)
+        pantry_idf = float((pv * self.idf_vec).sum())
+        if use_idf_j:
+            idf_union = pantry_idf + rec_idf - idf_inter
+            s_jac = np.divide(idf_inter, idf_union, out=np.zeros_like(inter), where=idf_union > 0)
+        else:
+            s_jac = np.divide(inter, union, out=np.zeros_like(inter), where=union > 0)
+        s_idf = np.divide(idf_inter, rec_idf, out=np.zeros_like(inter), where=rec_idf > 0)
 
-        for cand_idx, (_, row) in zip(candidate_indices, cand_df.iterrows()):
-            recipe_ing_ids = row["ingredient_ids"]
-            R_set = set(recipe_ing_ids)
-            if not R_set:
-                continue
+        mean_idf = rec_idf / size
+        c_smooth = inter / (size + lam)
+        w_smooth = np.divide(idf_inter, rec_idf + lam * mean_idf,
+                             out=np.zeros_like(inter), where=(rec_idf + lam * mean_idf) > 0)
+        scores = np.round(100.0 * (alpha * c_smooth + beta * s_jac + gamma * w_smooth), 2)
+        return Scored(cand, scores, self.pop[cand], inter, size, s_cov, s_jac, s_idf, smoothing=lam, pantry_idf=pantry_idf)
 
-            intersection = P_set.intersection(R_set)
-            union = P_set.union(R_set)
+    def compute_jaccard(self, cand: np.ndarray, pantry_ids: List[int]) -> Scored:
+        """Score_Jaccard(P, R) = 100 * |P n R| / |P u R|."""
+        cand = self._mask_valid(np.asarray(cand, dtype=np.int64))
+        pv = self._pantry_vec(pantry_ids)
+        if cand.size == 0 or pv.sum() == 0:
+            return self._empty()
+        inter = (self.M @ pv)[cand].astype(np.float64)
+        size = self.size[cand].astype(np.float64)
+        union = float(pv.sum()) + size - inter
+        s_jac = np.divide(inter, union, out=np.zeros_like(inter), where=union > 0)
+        scores = np.round(s_jac * 100.0, 2)
+        s_cov = inter / size
+        return Scored(cand, scores, self.pop[cand], inter, size, s_cov, s_jac, s_jac)
 
-            # 1. Pantry Coverage Ratio S_cov = |P intersect R| / |R|
-            s_cov = len(intersection) / len(R_set)
+    def compute_popularity(self, cand: np.ndarray, pantry_ids: List[int]) -> Scored:
+        """Bayesian popularity over candidates with at least one overlapping ingredient."""
+        cand = self._mask_valid(np.asarray(cand, dtype=np.int64))
+        pv = self._pantry_vec(pantry_ids)
+        if cand.size == 0 or pv.sum() == 0:
+            return self._empty()
+        inter_all = self.M @ pv
+        cand = cand[inter_all[cand] > 0]
+        if cand.size == 0:
+            return self._empty()
+        inter = inter_all[cand].astype(np.float64)
+        size = self.size[cand].astype(np.float64)
+        union = float(pv.sum()) + size - inter
+        pop = self.pop[cand]
+        scores = np.round(np.minimum(100.0, pop / 5.0 * 100.0), 2)
+        return Scored(cand, scores, pop, inter, size, inter / size, inter / union, scores / 100.0)
 
-            # 2. Jaccard Similarity S_jac = |P intersect R| / |P union R|
-            s_jac = len(intersection) / len(union) if union else 0.0
+    def compute_tfidf(self, cand: np.ndarray, pantry_ids: List[int]) -> Scored:
+        """Score_Cosine(P, R) = 100 * cos(v_P, v_R) in ingredient-level TF-IDF space."""
+        cand = self._mask_valid(np.asarray(cand, dtype=np.int64))
+        pv = self._pantry_vec(pantry_ids)
+        if cand.size == 0 or pv.sum() == 0:
+            return self._empty()
+        v = pv * np.asarray(self.tfidf_idf, dtype=np.float32)
+        nrm = float(np.linalg.norm(v))
+        if nrm == 0:
+            return self._empty()
+        v = v / nrm
+        cos = np.asarray(self.tfidf_matrix @ v).ravel()[cand].astype(np.float64)
+        scores = np.round(np.clip(cos * 100.0, 0.0, 100.0), 2)
+        inter = (self.M @ pv)[cand].astype(np.float64)
+        size = self.size[cand].astype(np.float64)
+        union = float(pv.sum()) + size - inter
+        return Scored(cand, scores, self.pop[cand], inter, size, inter / size,
+                      np.divide(inter, union, out=np.zeros_like(inter), where=union > 0),
+                      np.clip(cos, 0.0, 1.0))
 
-            # 3. Normalized IDF Retention Score S_IDF = sum(IDF(intersection)) / sum(IDF(R))
-            total_recipe_idf = sum(self.idf_dict.get(i, 1.0) for i in R_set)
-            matched_idf = sum(self.idf_dict.get(i, 1.0) for i in intersection)
-            s_idf = (matched_idf / total_recipe_idf) if total_recipe_idf > 0 else 0.0
+    def compute(self, algo: str, cand: np.ndarray, pantry_ids: List[int],
+                weights: Optional[SolverWeights] = None) -> Scored:
+        weights = weights or SolverWeights()
+        if algo == "proposed_idf_solver":
+            return self.compute_proposed(cand, pantry_ids, weights)
+        if algo == "tfidf_cosine":
+            return self.compute_tfidf(cand, pantry_ids)
+        if algo == "unweighted_jaccard":
+            return self.compute_jaccard(cand, pantry_ids)
+        if algo == "popularity":
+            return self.compute_popularity(cand, pantry_ids)
+        raise ValueError(f"Unknown algorithm '{algo}'")
 
-            # 4. Unified Match Score (0 - 100%)
-            match_score = 100.0 * (alpha * s_cov + beta * s_jac + gamma * s_idf)
-            pop_score = float(row.get("popularity_score", 4.5))
+    @staticmethod
+    def _empty() -> Scored:
+        z = np.empty(0)
+        return Scored(np.empty(0, dtype=np.int64), z, z, z, z, z, z, z)
 
-            scored_candidates.append({
-                "candidate_row_idx": cand_idx,
-                "recipe_id": int(row["id"]),
-                "match_score": round(match_score, 2),
-                "popularity_score": pop_score,
-                "score_breakdown": ScoreBreakdown(
-                    coverage_ratio=round(s_cov, 3),
-                    jaccard_similarity=round(s_jac, 3),
-                    idf_retention_score=round(s_idf, 3),
-                    popularity_bayesian=round(pop_score, 2)
-                ),
-                "matched_ids": list(intersection),
-                "missing_ids": list(R_set - P_set),
-                "recipe_row": row
-            })
-
-        # Sort descending by match_score, then break ties deterministically by popularity_score
-        scored_candidates.sort(
-            key=lambda x: (x["match_score"], x["popularity_score"]),
-            reverse=True
-        )
-        return scored_candidates
-
-    def score_baseline_tfidf_cosine(
-        self,
-        candidate_indices: np.ndarray,
-        pantry_names: List[str]
-    ) -> List[Dict[str, Any]]:
-        """
-        Step 3.3 - Baseline 1: Standard TF-IDF + Cosine Similarity.
-        Score_Cosine(P, R) = 100 * (v_P . v_R) / (||v_P||_2 * ||v_R||_2)
-        """
-        if candidate_indices.size == 0 or not pantry_names or self.tfidf_vectorizer is None:
+    # ---------------------------------------------------- list-of-dict (API) form
+    def materialize(self, sc: Scored, pantry_ids: List[int], limit: Optional[int] = DEFAULT_LIMIT) -> List[Dict[str, Any]]:
+        """Build ranked result dicts (recipe rows + matched/missing ids) for the top `limit`."""
+        if len(sc) == 0:
             return []
-
-        # Vectorize user session pantry string
-        pantry_text = " ".join([p.lower().strip() for p in pantry_names])
-        v_P = self.tfidf_vectorizer.transform([pantry_text])
-
-        # Candidate sub-matrix
-        v_R = self.tfidf_matrix[candidate_indices]
-        cosine_sims = cosine_similarity(v_P, v_R).flatten()
-
-        cand_df = self.df.iloc[candidate_indices]
-        scored_candidates = []
-
-        for cand_idx, sim, (_, row) in zip(candidate_indices, cosine_sims, cand_df.iterrows()):
-            score = float(np.clip(sim * 100.0, 0.0, 100.0))
-            pop_score = float(row.get("popularity_score", 4.5))
-            scored_candidates.append({
-                "candidate_row_idx": cand_idx,
+        p_set = set(pantry_ids)
+        out = []
+        for pos in sc.order(limit):
+            row_idx = int(sc.cand[pos])
+            row = self.df.iloc[row_idx]
+            r_set = set(row["ingredient_ids"])
+            pop = float(sc.pop[pos])
+            out.append({
+                "candidate_row_idx": row_idx,
                 "recipe_id": int(row["id"]),
-                "match_score": round(score, 2),
-                "popularity_score": pop_score,
+                "match_score": float(sc.scores[pos]),
+                "popularity_score": pop,
                 "score_breakdown": ScoreBreakdown(
-                    coverage_ratio=round(sim, 3),
-                    jaccard_similarity=round(sim, 3),
-                    idf_retention_score=round(sim, 3),
-                    popularity_bayesian=round(pop_score, 2)
+                    coverage_ratio=round(float(sc.s_cov[pos]), 3),
+                    jaccard_similarity=round(float(sc.s_jac[pos]), 3),
+                    idf_retention_score=round(float(sc.s_idf[pos]), 3),
+                    popularity_bayesian=round(pop, 2),
+                    pantry_idf_total=round(float(sc.pantry_idf), 4),
+                    smoothing_lambda=float(sc.smoothing)
                 ),
-                "matched_ids": [],
-                "missing_ids": [],
+                "matched_ids": list(r_set & p_set),
+                "missing_ids": list(r_set - p_set),
                 "recipe_row": row
             })
+        return out
 
-        scored_candidates.sort(
-            key=lambda x: (x["match_score"], x["popularity_score"]),
-            reverse=True
-        )
-        return scored_candidates
+    def score_proposed_solver(self, candidate_indices: np.ndarray, pantry_ids: List[int],
+                              weights: SolverWeights, limit: Optional[int] = DEFAULT_LIMIT) -> List[Dict[str, Any]]:
+        return self.materialize(self.compute_proposed(candidate_indices, pantry_ids, weights), pantry_ids, limit)
 
-    def score_baseline_unweighted_jaccard(
-        self,
-        candidate_indices: np.ndarray,
-        pantry_ids: List[int]
-    ) -> List[Dict[str, Any]]:
-        """
-        Step 3.3 - Baseline 2: Unweighted Jaccard Similarity.
-        Score_Jaccard(P, R) = 100 * (|P intersect R| / |P union R|)
-        """
-        if candidate_indices.size == 0 or not pantry_ids:
-            return []
+    def score_baseline_tfidf_cosine(self, candidate_indices: np.ndarray, pantry_names_or_ids,
+                                    limit: Optional[int] = DEFAULT_LIMIT,
+                                    name_to_id: Optional[Dict[str, int]] = None) -> List[Dict[str, Any]]:
+        """Accepts pantry ingredient IDs (preferred) or canonical names (with name_to_id)."""
+        ids = self._to_ids(pantry_names_or_ids, name_to_id)
+        return self.materialize(self.compute_tfidf(candidate_indices, ids), ids, limit)
 
-        P_set = set(pantry_ids)
-        cand_df = self.df.iloc[candidate_indices]
-        scored_candidates = []
+    def score_baseline_unweighted_jaccard(self, candidate_indices: np.ndarray, pantry_ids: List[int],
+                                          limit: Optional[int] = DEFAULT_LIMIT) -> List[Dict[str, Any]]:
+        return self.materialize(self.compute_jaccard(candidate_indices, pantry_ids), pantry_ids, limit)
 
-        for cand_idx, (_, row) in zip(candidate_indices, cand_df.iterrows()):
-            R_set = set(row["ingredient_ids"])
-            if not R_set:
-                continue
+    def score_baseline_popularity(self, candidate_indices: np.ndarray, pantry_ids: List[int],
+                                  limit: Optional[int] = DEFAULT_LIMIT) -> List[Dict[str, Any]]:
+        return self.materialize(self.compute_popularity(candidate_indices, pantry_ids), pantry_ids, limit)
 
-            intersection = P_set.intersection(R_set)
-            union = P_set.union(R_set)
-            jaccard = (len(intersection) / len(union)) if union else 0.0
-            score = round(jaccard * 100.0, 2)
-            pop_score = float(row.get("popularity_score", 4.5))
-
-            scored_candidates.append({
-                "candidate_row_idx": cand_idx,
-                "recipe_id": int(row["id"]),
-                "match_score": score,
-                "popularity_score": pop_score,
-                "score_breakdown": ScoreBreakdown(
-                    coverage_ratio=round(len(intersection) / len(R_set), 3),
-                    jaccard_similarity=round(jaccard, 3),
-                    idf_retention_score=round(jaccard, 3),
-                    popularity_bayesian=round(pop_score, 2)
-                ),
-                "matched_ids": list(intersection),
-                "missing_ids": list(R_set - P_set),
-                "recipe_row": row
-            })
-
-        scored_candidates.sort(
-            key=lambda x: (x["match_score"], x["popularity_score"]),
-            reverse=True
-        )
-        return scored_candidates
-
-    def score_baseline_popularity(
-        self,
-        candidate_indices: np.ndarray,
-        pantry_ids: List[int]
-    ) -> List[Dict[str, Any]]:
-        """
-        Step 3.3 - Baseline 3: Interaction-Based Popularity Filtering.
-        Filters candidate recipes having at least one overlap (|P intersect R| >= 1)
-        and ranks strictly by PopScore(R) scaled to [0, 100].
-        """
-        if candidate_indices.size == 0 or not pantry_ids:
-            return []
-
-        P_set = set(pantry_ids)
-        cand_df = self.df.iloc[candidate_indices]
-        scored_candidates = []
-
-        for cand_idx, (_, row) in zip(candidate_indices, cand_df.iterrows()):
-            R_set = set(row["ingredient_ids"])
-            intersection = P_set.intersection(R_set)
-            if not intersection:
-                continue
-
-            pop_score = float(row.get("popularity_score", 4.5))
-            # Scale 0-5 rating to 0-100 score
-            scaled_score = round(min(100.0, (pop_score / 5.0) * 100.0), 2)
-
-            scored_candidates.append({
-                "candidate_row_idx": cand_idx,
-                "recipe_id": int(row["id"]),
-                "match_score": scaled_score,
-                "popularity_score": pop_score,
-                "score_breakdown": ScoreBreakdown(
-                    coverage_ratio=round(len(intersection) / len(R_set), 3),
-                    jaccard_similarity=round(len(intersection) / len(P_set.union(R_set)), 3),
-                    idf_retention_score=round(scaled_score / 100.0, 3),
-                    popularity_bayesian=round(pop_score, 2)
-                ),
-                "matched_ids": list(intersection),
-                "missing_ids": list(R_set - P_set),
-                "recipe_row": row
-            })
-
-        scored_candidates.sort(
-            key=lambda x: (x["match_score"], x["popularity_score"]),
-            reverse=True
-        )
-        return scored_candidates
+    def _to_ids(self, items, name_to_id: Optional[Dict[str, int]]) -> List[int]:
+        ids = []
+        for it in items:
+            if isinstance(it, (int, np.integer)):
+                ids.append(int(it))
+            elif name_to_id is not None and it.lower().strip() in name_to_id:
+                ids.append(name_to_id[it.lower().strip()])
+        return ids
