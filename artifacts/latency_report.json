@@ -1,0 +1,43 @@
+{
+  "queries": 1000,
+  "corpus_recipes": 227482,
+  "target_ms": 50,
+  "algorithms": {
+    "proposed_idf_solver": {
+      "mean_ms": 21.07,
+      "median_ms": 19.09,
+      "p95_ms": 35.84,
+      "p99_ms": 43.81,
+      "max_ms": 88.42,
+      "mean_candidates": 66046.0,
+      "pct_under_50ms": 99.7
+    },
+    "tfidf_cosine": {
+      "mean_ms": 16.71,
+      "median_ms": 15.62,
+      "p95_ms": 26.57,
+      "p99_ms": 31.99,
+      "max_ms": 42.13,
+      "mean_candidates": 66046.0,
+      "pct_under_50ms": 100.0
+    },
+    "unweighted_jaccard": {
+      "mean_ms": 12.84,
+      "median_ms": 11.96,
+      "p95_ms": 21.16,
+      "p99_ms": 25.56,
+      "max_ms": 36.53,
+      "mean_candidates": 66046.0,
+      "pct_under_50ms": 100.0
+    },
+    "popularity": {
+      "mean_ms": 13.51,
+      "median_ms": 12.33,
+      "p95_ms": 24.28,
+      "p99_ms": 29.51,
+      "max_ms": 45.42,
+      "mean_candidates": 66046.0,
+      "pct_under_50ms": 100.0
+    }
+  }
+}
