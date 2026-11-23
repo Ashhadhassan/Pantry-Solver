@@ -64,6 +64,8 @@ class ScoreBreakdown(BaseModel):
     jaccard_similarity: float
     idf_retention_score: float
     popularity_bayesian: float
+    pantry_idf_total: float = 0.0  # sum of IDF over the whole pantry (needed by the what-if simulator)
+    smoothing_lambda: float = 0.0  # >0 only for the proposed solver (see config.SMOOTHING_LAMBDA)
 
 
 class NutritionInfo(BaseModel):
