@@ -110,13 +110,27 @@ export const ReceiptLedger: React.FC<ReceiptLedgerProps> = ({
     });
 
     const sCov = matchedCountSim / totalCount;
-    const unionCount = activePantrySet.size + (totalCount - matchedCountSim);
-    const sJac = unionCount > 0 ? matchedCountSim / unionCount : 0;
+    // IDF-weighted Jaccard (proposed solver): IDF(P n R) / IDF(P u R).
+    // Bought items are all recipe-missing items, so pantry IDF grows by exactly their IDF.
+    let boughtIDF = 0;
+    ledger.missing_ingredients.forEach((item) => {
+      if (simulatedItems.has(item.name)) boughtIDF += item.idf || 1.0;
+    });
+    const pantryIDF = (score_breakdown.pantry_idf_total ?? 0) + boughtIDF;
+    const idfUnion = pantryIDF + totalRecipeIDF - matchedIDFSim;
+    const sJac = idfUnion > 0 ? matchedIDFSim / idfUnion : 0;
     const sIDF = totalRecipeIDF > 0 ? matchedIDFSim / totalRecipeIDF : 0;
+
+    // Additive smoothing identical to the backend: matched / (|R| + lambda), IDF(P n R) / (IDF(R) + lambda * meanIDF(R))
+    const lam = score_breakdown.smoothing_lambda ?? 0;
+    const meanRecipeIDF = totalRecipeIDF / totalCount;
+    const sCovSmooth = matchedCountSim / (totalCount + lam);
+    const idfDen = totalRecipeIDF + lam * meanRecipeIDF;
+    const sIDFSmooth = idfDen > 0 ? matchedIDFSim / idfDen : 0;
 
     const newScore = Math.min(
       100.0,
-      parseFloat((100.0 * (alpha * sCov + beta * sJac + gamma * sIDF)).toFixed(1))
+      parseFloat((100.0 * (alpha * sCovSmooth + beta * sJac + gamma * sIDFSmooth)).toFixed(1))
     );
     const delta = parseFloat((newScore - recipe.match_score).toFixed(1));
 
