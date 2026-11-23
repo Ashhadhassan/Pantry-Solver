@@ -103,7 +103,8 @@ async def lifespan(app: FastAPI):
         id_to_name=app.state.id_to_name,
         idf_dict=idf_dict,
         q33_idf=q33_idf,
-        q66_idf=q66_idf
+        q66_idf=q66_idf,
+        smoothing_lambda=config.SMOOTHING_LAMBDA
     )
 
     logger.info(f"Pantry Constraint Solver Backend ready with {len(df_recipes):,} recipes!")
