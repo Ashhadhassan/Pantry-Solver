@@ -29,12 +29,14 @@ class ExplanationEngine:
         id_to_name: Dict[int, str],
         idf_dict: Dict[int, float],
         q33_idf: float,
-        q66_idf: float
+        q66_idf: float,
+        smoothing_lambda: float = 0.0
     ):
         self.id_to_name = id_to_name
         self.idf_dict = idf_dict
         self.q33 = q33_idf
         self.q66 = q66_idf
+        self.lam = smoothing_lambda
 
     def classify_tier(self, idf_val: float) -> str:
         """Section 4.1: Classify missing ingredient rarity tier."""
@@ -86,9 +88,13 @@ class ExplanationEngine:
             idf_val = self.idf_dict.get(i_id, 1.0)
             tier = self.classify_tier(idf_val)
 
-            # Delta Score(i) = -100 * (alpha / |R| + gamma * (IDF(i) / sum(IDF(R))))
-            coverage_penalty = (alpha / total_count) if total_count > 0 else 0.0
-            idf_penalty = (gamma * (idf_val / total_recipe_idf)) if total_recipe_idf > 0 else 0.0
+            # Delta Score(i) = -100 * (alpha / (|R| + lam) + gamma * IDF(i) / (sum IDF(R) + lam * meanIDF(R)))
+            # (coverage and IDF terms only; the small Jaccard shift from adding i is not itemised)
+            mean_idf = (total_recipe_idf / total_count) if total_count > 0 else 0.0
+            cov_den = total_count + self.lam
+            idf_den = total_recipe_idf + self.lam * mean_idf
+            coverage_penalty = (alpha / cov_den) if cov_den > 0 else 0.0
+            idf_penalty = (gamma * (idf_val / idf_den)) if idf_den > 0 else 0.0
             delta_score_pct = -100.0 * (coverage_penalty + idf_penalty)
 
             missing_items.append(MissingIngredient(
