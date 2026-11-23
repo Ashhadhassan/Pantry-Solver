@@ -35,7 +35,9 @@ pantry-constraint-solver/
 │   │       └── explainer.py        # Deterministic ledger penalty attribution
 │   ├── scripts/
 │   │   ├── build_artifacts.py      # Offline ETL & precomputed indexing pipeline
-│   │   └── run_evaluation.py       # Leave-One-Out synthetic simulation harness
+│   │   ├── run_evaluation.py       # Temporal leave-one-out evaluation on real user interactions
+│   │   ├── run_latency_benchmark.py# 1,000-query latency benchmark (mean/median/p95/p99)
+│   │   └── tune_weights.py         # Validation-split sensitivity sweep of (alpha, beta, gamma)
 │   ├── tests/                      # Automated test suite
 │   ├── requirements.txt
 │   └── Dockerfile
@@ -89,11 +91,15 @@ pip install -r backend/requirements.txt
 # Run automated tests
 python backend/tests/run_tests.py
 
-# Build precomputed artifacts (uses data_raw/ or generates rich synthetic dataset)
+# Build precomputed artifacts (needs data_raw/RAW_recipes.csv + RAW_interactions.csv from Kaggle;
+# falls back to a small synthetic seed dataset if they are absent)
 python backend/scripts/build_artifacts.py
 
 # Run offline simulation benchmark
-python backend/scripts/run_evaluation.py --sessions 1000
+python backend/scripts/run_evaluation.py --sessions 1000 --workers 4   # parallel; omit for the default
+
+# Run 1,000-query latency benchmark -> artifacts/latency_report.json
+python backend/scripts/run_latency_benchmark.py
 
 # Start FastAPI server on port 8000
 python -m uvicorn backend.app.main:app --host 0.0.0.0 --port 8000 --reload
