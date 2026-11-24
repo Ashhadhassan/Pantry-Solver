@@ -1,82 +1,82 @@
 {
   "selected": {
     "alpha_coverage": 0.0,
-    "beta_jaccard": 0.9,
-    "gamma_idf": 0.1
+    "beta_jaccard": 1.0,
+    "gamma_idf": 0.0
   },
-  "validation_mrr": 0.5959,
-  "validation_hit10": 0.792,
+  "validation_mrr": 0.6023,
+  "validation_hit10": 0.799,
   "validation_sessions": 298,
   "top_grid": [
     {
       "alpha": 0.0,
-      "beta": 0.9,
-      "gamma": 0.1,
-      "mrr": 0.5959,
-      "hit10": 0.792
-    },
-    {
-      "alpha": 0.1,
-      "beta": 0.9,
-      "gamma": 0.0,
-      "mrr": 0.5914,
-      "hit10": 0.785
-    },
-    {
-      "alpha": 0.0,
-      "beta": 0.8,
-      "gamma": 0.2,
-      "mrr": 0.591,
-      "hit10": 0.792
-    },
-    {
-      "alpha": 0.1,
-      "beta": 0.8,
-      "gamma": 0.1,
-      "mrr": 0.5896,
-      "hit10": 0.795
-    },
-    {
-      "alpha": 0.2,
-      "beta": 0.8,
-      "gamma": 0.0,
-      "mrr": 0.5888,
-      "hit10": 0.795
-    },
-    {
-      "alpha": 0.0,
       "beta": 1.0,
       "gamma": 0.0,
-      "mrr": 0.5887,
-      "hit10": 0.785
+      "mrr": 0.6023,
+      "hit10": 0.799
     },
     {
       "alpha": 0.0,
-      "beta": 0.7,
-      "gamma": 0.3,
-      "mrr": 0.5765,
-      "hit10": 0.789
+      "beta": 0.9,
+      "gamma": 0.1,
+      "mrr": 0.6021,
+      "hit10": 0.822
     },
     {
       "alpha": 0.1,
-      "beta": 0.7,
+      "beta": 0.9,
+      "gamma": 0.0,
+      "mrr": 0.6017,
+      "hit10": 0.805
+    },
+    {
+      "alpha": 0.1,
+      "beta": 0.8,
+      "gamma": 0.1,
+      "mrr": 0.5912,
+      "hit10": 0.815
+    },
+    {
+      "alpha": 0.0,
+      "beta": 0.8,
       "gamma": 0.2,
-      "mrr": 0.576,
-      "hit10": 0.792
+      "mrr": 0.5899,
+      "hit10": 0.815
     },
     {
       "alpha": 0.2,
-      "beta": 0.7,
-      "gamma": 0.1,
-      "mrr": 0.5739,
-      "hit10": 0.795
+      "beta": 0.8,
+      "gamma": 0.0,
+      "mrr": 0.5883,
+      "hit10": 0.812
     },
     {
       "alpha": 0.3,
       "beta": 0.7,
       "gamma": 0.0,
-      "mrr": 0.5706,
-      "hit10": 0.795
+      "mrr": 0.5816,
+      "hit10": 0.805
+    },
+    {
+      "alpha": 0.2,
+      "beta": 0.7,
+      "gamma": 0.1,
+      "mrr": 0.5812,
+      "hit10": 0.819
+    },
+    {
+      "alpha": 0.1,
+      "beta": 0.7,
+      "gamma": 0.2,
+      "mrr": 0.577,
+      "hit10": 0.826
+    },
+    {
+      "alpha": 0.3,
+      "beta": 0.6,
+      "gamma": 0.1,
+      "mrr": 0.5746,
+      "hit10": 0.809
     }
   ]
 }

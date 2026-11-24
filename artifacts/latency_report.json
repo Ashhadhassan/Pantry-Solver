@@ -4,39 +4,39 @@
   "target_ms": 50,
   "algorithms": {
     "proposed_idf_solver": {
-      "mean_ms": 21.07,
-      "median_ms": 19.09,
-      "p95_ms": 35.84,
-      "p99_ms": 43.81,
-      "max_ms": 88.42,
-      "mean_candidates": 66046.0,
-      "pct_under_50ms": 99.7
+      "mean_ms": 20.95,
+      "median_ms": 18.92,
+      "p95_ms": 34.92,
+      "p99_ms": 42.43,
+      "max_ms": 100.87,
+      "mean_candidates": 66734.0,
+      "pct_under_50ms": 99.6
     },
     "tfidf_cosine": {
-      "mean_ms": 16.71,
-      "median_ms": 15.62,
-      "p95_ms": 26.57,
-      "p99_ms": 31.99,
-      "max_ms": 42.13,
-      "mean_candidates": 66046.0,
-      "pct_under_50ms": 100.0
+      "mean_ms": 21.11,
+      "median_ms": 17.31,
+      "p95_ms": 41.01,
+      "p99_ms": 67.86,
+      "max_ms": 155.06,
+      "mean_candidates": 66734.0,
+      "pct_under_50ms": 97.5
     },
     "unweighted_jaccard": {
-      "mean_ms": 12.84,
-      "median_ms": 11.96,
-      "p95_ms": 21.16,
-      "p99_ms": 25.56,
-      "max_ms": 36.53,
-      "mean_candidates": 66046.0,
+      "mean_ms": 13.53,
+      "median_ms": 12.56,
+      "p95_ms": 23.19,
+      "p99_ms": 27.58,
+      "max_ms": 36.94,
+      "mean_candidates": 66734.0,
       "pct_under_50ms": 100.0
     },
     "popularity": {
-      "mean_ms": 13.51,
-      "median_ms": 12.33,
-      "p95_ms": 24.28,
-      "p99_ms": 29.51,
-      "max_ms": 45.42,
-      "mean_candidates": 66046.0,
+      "mean_ms": 13.72,
+      "median_ms": 12.76,
+      "p95_ms": 23.6,
+      "p99_ms": 29.12,
+      "max_ms": 39.54,
+      "mean_candidates": 66734.0,
       "pct_under_50ms": 100.0
     }
   }
