@@ -1,5 +1,3 @@
-version: "3.8"
-
 services:
   backend:
     build:
@@ -11,13 +9,11 @@ services:
       - PYTHONUNBUFFERED=1
     volumes:
       - ./artifacts:/app/artifacts
-      - ./backend:/app/backend
     restart: unless-stopped
 
   frontend:
     build:
       context: ./frontend
-      dockerfile: Dockerfile
     ports:
       - "5173:5173"
     depends_on:
