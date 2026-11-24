@@ -1,120 +1,129 @@
 # Explainable Session-Based Pantry Constraint Solver
 
-A decoupled, end-to-end recommendation engine and interactive constraint solver for recipes with deterministic ingredient ledgers and offline benchmarking.
+Tell it what is in your pantry and what limits you have (time, calories, protein, allergens), and it ranks
+recipes from the full Food.com dataset (227,482 recipes) by how well your pantry covers them. Every score
+comes with an itemized ledger: which ingredients matched, what is missing, how many points each missing
+item costs, and which constraints were checked. No learned or black-box model is involved.
 
-**Project Team:**
-* Syed Ashhad Hassan — Data Engineering & Inverted Indexing
-* Saad Shakeel — Core Solver, Baselines & Offline Evaluation
-* Muhammad Bilal — FastAPI Backend & Explanation Engine
-* Meeran Uz Zaman — React/TypeScript Frontend UI & UX
+| Member | Roll number | Area |
+|---|---|---|
+| Syed Ashhad Hassan | Data engineering and inverted indexing |
+| Saad Shakeel | Core solver, baselines and offline evaluation |
+| Muhammad Bilal | FastAPI backend and explanation engine |
+| Meeran Uz Zaman | React/TypeScript frontend |
 
----
+Documents: [proposal](docs/RS_Proposal.pdf) · [project report](docs/PROJECT_REPORT.md)
+([PDF](docs/PROJECT_REPORT.pdf), [Word](docs/PROJECT_REPORT.docx)) · [original design plan](docs/DESIGN_PLAN.md)
 
-## 1. System Architecture
+## How it works
 
-```text
-pantry-constraint-solver/
-├── SYSTEM_IMPLEMENTATION_PLAN.md   # Architectural & Mathematical Specification
-├── artifacts/                      # Precomputed offline indexes & cleaned datasets
-│   ├── recipes_clean.parquet       # Cleaned & normalized recipe catalog
-│   ├── inverted_index.pkl          # Sparse inverted index: ingredient ID -> recipe IDs
-│   ├── idf_dictionary.pkl          # Global smooth IDF dictionary
-│   ├── tfidf_baseline.pkl          # Baseline 1 TF-IDF vectorizer & matrix
-│   ├── ingredient_vocab.json       # Vocabulary, IDF percentiles & autocomplete list
-│   └── evaluation_report.json      # Offline Leave-One-Out benchmark results
-├── data_raw/                       # Raw Food.com Kaggle CSVs (gitignored)
-├── backend/                        # Standalone Python FastAPI Backend
-│   ├── app/
-│   │   ├── main.py                 # FastAPI app entry, CORS, lifespan loader
-│   │   ├── config.py               # Paths, default weights, configurations
-│   │   ├── schemas.py              # Pydantic request/response models
-│   │   ├── api/                    # REST endpoints (health, recommend, pantry, eval)
-│   │   └── engine/
-│   │       ├── indexer.py          # Candidate union & hard constraint pruning
-│   │       ├── scorer.py           # Proposed Set-Theoretic + IDF Solver & 3 Baselines
-│   │       └── explainer.py        # Deterministic ledger penalty attribution
-│   ├── scripts/
-│   │   ├── build_artifacts.py      # Offline ETL & precomputed indexing pipeline
-│   │   ├── run_evaluation.py       # Temporal leave-one-out evaluation on real user interactions
-│   │   ├── run_latency_benchmark.py# 1,000-query latency benchmark (mean/median/p95/p99)
-│   │   └── tune_weights.py         # Validation-split sensitivity sweep of (alpha, beta, gamma)
-│   ├── tests/                      # Automated test suite
-│   ├── requirements.txt
-│   └── Dockerfile
-├── frontend/                       # Standalone React + TypeScript + Tailwind SPA
-│   ├── src/
-│   │   ├── api/solverClient.ts     # REST client communicating with FastAPI
-│   │   ├── components/             # PantryBuilder, ConstraintPanel, RecipeCard, ReceiptLedger, EvalDashboard
-│   │   ├── types/api.ts            # TypeScript interfaces matching backend models
-│   │   ├── App.tsx
-│   │   └── main.tsx
-│   ├── package.json
-│   ├── vite.config.ts
-│   └── Dockerfile
-└── docker-compose.yml              # One-command orchestration (Backend: 8000, Frontend: 5173)
-```
+1. **Resolve** pantry names to canonical ingredient ids.
+2. **Generate candidates**: every recipe that shares at least one pantry ingredient (inverted index union).
+3. **Prune** with hard constraints: max prep time, max calories, min protein, excluded allergens.
+4. **Score** the survivors with the proposed solver or one of three baselines.
+5. **Explain** the top results with a deterministic ledger.
 
----
+### Proposed score
 
-## 2. Mathematical Formulation
+$$\text{Match}(P,R) = 100\,\big(\alpha\,C + \beta\,J + \gamma\,W\big)$$
 
-### 2.1 Candidate Generation & Hard Constraint Pruning
-$$\mathcal{C}_0 = \bigcup_{i \in P} \text{Index}(i)$$
-$$\mathcal{C} = \left\{ r \in \mathcal{C}_0 \;\middle|\; (\text{minutes}_r \le t_{\max}) \land (\text{calories}_r \le c_{\max}) \land (\text{protein}_r \ge p_{\min}) \land (A_r \cap A_{\text{excl}} = \emptyset) \right\}$$
+| Term | Formula | Meaning |
+|---|---|---|
+| Coverage $C$ | $\dfrac{\lvert P\cap R\rvert}{\lvert R\rvert + \lambda}$ | share of the recipe you already have |
+| Jaccard $J$ | $\dfrac{\text{IDF}(P\cap R)}{\text{IDF}(P\cup R)}$ | IDF-weighted overlap, so shared rare items count more than shared staples |
+| Retention $W$ | $\dfrac{\text{IDF}(P\cap R)}{\text{IDF}(R) + \lambda\,\overline{\text{IDF}}(R)}$ | missing a rare ingredient costs more than missing salt |
 
-### 2.2 Proposed Solver
-$$\text{MatchScore}(P, R) = 100 \times \left( \alpha S_{\text{cov}}(P, R) + \beta S_{\text{jac}}(P, R) + \gamma S_{\text{IDF}}(P, R) \right)$$
-* $S_{\text{cov}}(P, R) = \frac{|P \cap R|}{|R|}$ (Pantry Coverage)
-* $S_{\text{jac}}(P, R) = \frac{|P \cap R|}{|P \cup R|}$ (Jaccard Similarity)
-* $S_{\text{IDF}}(P, R) = \frac{\sum_{i \in (P \cap R)} \text{IDF}(i)}{\sum_{i \in R} \text{IDF}(i)}$ (IDF Retention)
-* Default weights: $\alpha = 0.35, \beta = 0.15, \gamma = 0.50$
-* Deterministic tie-breaking using Bayesian rating: $\text{PopScore}(r) = \frac{v_r R_r + m C}{v_r + m}$ ($m=10$).
+Defaults: $\alpha = 0.35$, $\beta = 0.15$, $\gamma = 0.50$, smoothing $\lambda = 3$. The smoothing stops tiny
+2–4 ingredient recipes from winning just because they are trivially "100% covered". Ties break on the
+Bayesian average rating ($m = 10$), so ranking is fully deterministic.
 
-### 2.3 Benchmark Baselines
-1. **Baseline 1 — TF-IDF Cosine**: $\text{Score}_{\text{Cosine}}(P, R) = 100 \times \frac{\mathbf{v}_P \cdot \mathbf{v}_R}{\|\mathbf{v}_P\|_2 \|\mathbf{v}_R\|_2}$
-2. **Baseline 2 — Unweighted Jaccard**: $\text{Score}_{\text{Jaccard}}(P, R) = 100 \times \frac{|P \cap R|}{|P \cup R|}$
-3. **Baseline 3 — Bayesian Popularity**: Filtered to $|P \cap R| \ge 1$ and ranked by $\text{PopScore}(R)$.
+**Baselines:** ingredient-level TF-IDF cosine, unweighted Jaccard, and Bayesian popularity.
 
-### 2.4 Deterministic Ledger Attribution
-For each missing ingredient $i \in (R \setminus P)$:
-$$\Delta \text{Score}(i) = -100 \times \left( \frac{\alpha}{|R|} + \gamma \frac{\text{IDF}(i)}{\sum_{j \in R} \text{IDF}(j)} \right)$$
+**Ledger penalty** for a missing ingredient $i$:
+$\Delta(i) = -100\left(\dfrac{\alpha}{\lvert R\rvert + \lambda} + \gamma\,\dfrac{\text{IDF}(i)}{\text{IDF}(R) + \lambda\,\overline{\text{IDF}}(R)}\right)$.
 
----
+## Results
 
-## 3. Quickstart & Execution Instructions
+Temporal leave-one-out on real Food.com user histories: 992 sessions. Each session holds out a user's most
+recent liked recipe; the pantry is their two previous liked recipes plus 70–85% of the held-out one.
 
-### 3.1 Python Backend Setup
+| Algorithm | Hit@5 | Hit@10 | MRR | Missing items in top 5 |
+|---|---:|---:|---:|---:|
+| **Proposed IDF solver** | 63.0% | 70.6% | 0.441 | **0.89** |
+| TF-IDF cosine | **77.4%** | **84.3%** | **0.596** | 1.93 |
+| Unweighted Jaccard | 55.4% | 62.6% | 0.439 | 2.96 |
+| Bayesian popularity | 0.8% | 0.9% | 0.006 | 7.08 |
+
+TF-IDF cosine is best at recovering the recipe the user actually cooked next. The proposed solver beats
+plain Jaccard and popularity on Hit@K and recommends recipes needing far fewer missing ingredients. Every
+returned recipe satisfies every constraint (checked independently). Latency on the full corpus, in process:
+mean 21 ms, p95 35 ms for the proposed solver (`artifacts/latency_report.json`). Details and limitations
+are in the [project report](docs/PROJECT_REPORT.md).
+
+## Running it
+
+You need Python 3.12 and Node.js 20+.
+
+### 1. Data
+
+Download `RAW_recipes.csv` and `RAW_interactions.csv` from the Kaggle dataset
+[Food.com Recipes and User Interactions](https://www.kaggle.com/datasets/shuyangli94/food-com-recipes-and-user-interactions)
+into `data_raw/`. Without them the pipeline falls back to a small synthetic dataset so everything still runs.
+
+### 2. Backend
+
 ```bash
-# Install dependencies
 pip install -r backend/requirements.txt
-
-# Run automated tests
-python backend/tests/run_tests.py
-
-# Build precomputed artifacts (needs data_raw/RAW_recipes.csv + RAW_interactions.csv from Kaggle;
-# falls back to a small synthetic seed dataset if they are absent)
-python backend/scripts/build_artifacts.py
-
-# Run offline simulation benchmark
-python backend/scripts/run_evaluation.py --sessions 1000 --workers 4   # parallel; omit for the default
-
-# Run 1,000-query latency benchmark -> artifacts/latency_report.json
-python backend/scripts/run_latency_benchmark.py
-
-# Start FastAPI server on port 8000
-python -m uvicorn backend.app.main:app --host 0.0.0.0 --port 8000 --reload
+python backend/scripts/build_artifacts.py          # about 1 minute on the full dataset
+python -m uvicorn backend.app.main:app --port 8000 # API docs at http://localhost:8000/docs
 ```
 
-### 3.2 Frontend Setup
+### 3. Frontend
+
 ```bash
 cd frontend
 npm install
-npm run dev
+npm run dev                                        # http://localhost:5173 (proxies /api to :8000)
 ```
 
-### 3.3 Docker Compose Deployment
+### Docker
+
 ```bash
-docker-compose up --build
+docker compose up --build                          # frontend on :5173, backend on :8000
 ```
-* Backend API: `http://localhost:8000` (Swagger UI at `/docs`)
-* Frontend Client: `http://localhost:5173`
+
+Build the artifacts first; the backend image copies `artifacts/`.
+
+### Tests and benchmarks
+
+```bash
+python backend/tests/run_tests.py                       # 27 tests: text rules, engine, HTTP API
+python backend/scripts/run_evaluation.py --workers 4    # -> artifacts/evaluation_report.json
+python backend/scripts/run_latency_benchmark.py         # -> artifacts/latency_report.json
+python backend/scripts/tune_weights.py                  # validation-split weight sweep (reference only)
+```
+
+## Repository layout
+
+```text
+backend/
+  app/
+    main.py            FastAPI app; loads artifacts at startup
+    artifacts.py       artifact loading and engine wiring, shared by the API, scripts and tests
+    config.py          paths, solver defaults (weights, smoothing), server settings
+    schemas.py         request and response models
+    api/               /health, /ingredients/autocomplete, /recommend, /evaluation/summary
+    engine/
+      text.py          ingredient canonicalization and allergen tagging
+      indexer.py       candidate generation and constraint pruning
+      scorer.py        proposed solver and baselines (sparse, vectorized)
+      explainer.py     itemized ledgers
+  scripts/             build_artifacts, run_evaluation, run_latency_benchmark, tune_weights, sample_data
+  tests/
+frontend/src/
+  App.tsx              layout and state
+  components/          PantryBuilder, ConstraintPanel, RecipeCard, ReceiptLedger, EvalDashboard
+  lib/                 algorithm labels, pantry shelves, client-side copy of the score for the what-if simulator
+artifacts/             generated indexes and reports (the two large recipe files are gitignored)
+docs/                  proposal, report, original design plan
+```

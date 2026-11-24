@@ -1,4 +1,9 @@
-# System Implementation Document: Explainable Session-Based Pantry Constraint Solver
+# Design Plan: Explainable Session-Based Pantry Constraint Solver
+
+> **Note:** this is the original design plan written before implementation. The built system
+> differs in a few places (additive smoothing and an IDF-weighted Jaccard term in the proposed
+> score, ingredient-level TF-IDF, real-user evaluation protocol). See the
+> [README](../README.md) and [project report](PROJECT_REPORT.md) for the system as built.
 
 **Project Team:**
 * Syed Ashhad Hassan
