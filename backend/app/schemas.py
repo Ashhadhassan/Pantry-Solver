@@ -1,10 +1,10 @@
-"""
-Pydantic Request and Response Schemas for Pantry Constraint Solver API.
-Matches Section 5 of the System Implementation Document.
-"""
+"""Pydantic request and response models for the REST API."""
 
-from typing import List, Optional, Dict, Any
+from typing import Any, Dict, List, Optional
+
 from pydantic import BaseModel, Field
+
+from backend.app import config
 
 
 # ---------------------------------------------------------------------------
@@ -39,9 +39,12 @@ class UserConstraints(BaseModel):
 
 
 class SolverWeights(BaseModel):
-    alpha_coverage: float = Field(default=0.35, ge=0.0, le=1.0, description="Pantry coverage weight")
-    beta_jaccard: float = Field(default=0.15, ge=0.0, le=1.0, description="Jaccard similarity weight")
-    gamma_idf: float = Field(default=0.50, ge=0.0, le=1.0, description="IDF missing item retention weight")
+    alpha_coverage: float = Field(default=config.DEFAULT_ALPHA_COVERAGE, ge=0.0, le=1.0,
+                                  description="Pantry coverage weight")
+    beta_jaccard: float = Field(default=config.DEFAULT_BETA_JACCARD, ge=0.0, le=1.0,
+                                description="Jaccard similarity weight")
+    gamma_idf: float = Field(default=config.DEFAULT_GAMMA_IDF, ge=0.0, le=1.0,
+                             description="IDF retention weight")
 
 
 class RecommendationRequest(BaseModel):
@@ -64,8 +67,8 @@ class ScoreBreakdown(BaseModel):
     jaccard_similarity: float
     idf_retention_score: float
     popularity_bayesian: float
-    pantry_idf_total: float = 0.0  # sum of IDF over the whole pantry (needed by the what-if simulator)
-    smoothing_lambda: float = 0.0  # >0 only for the proposed solver (see config.SMOOTHING_LAMBDA)
+    pantry_idf_total: float = 0.0  # IDF summed over the whole pantry (used by the what-if simulator)
+    smoothing_lambda: float = 0.0  # non-zero only for the proposed solver
 
 
 class NutritionInfo(BaseModel):
