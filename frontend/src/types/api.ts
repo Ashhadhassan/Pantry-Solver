@@ -1,7 +1,4 @@
-/**
- * TypeScript interfaces matching backend FastAPI Pydantic schemas.
- * Corresponds to Section 5 of the System Implementation Document.
- */
+/** Types mirroring the backend Pydantic schemas (backend/app/schemas.py). */
 
 export interface AutocompleteIngredient {
   id: number;

@@ -1,194 +1,152 @@
-import React, { useState, useEffect } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { solverClient } from "./api/solverClient";
 import {
-  UserConstraints,
-  SolverWeights,
   AlgorithmType,
-  RecipeRecommendation,
   HealthResponse,
+  RecipeRecommendation,
+  RecommendationMetadata,
+  SolverWeights,
+  UserConstraints,
 } from "./types/api";
 import { PantryBuilder } from "./components/PantryBuilder";
 import { ConstraintPanel } from "./components/ConstraintPanel";
 import { RecipeCard } from "./components/RecipeCard";
 import { ReceiptLedger } from "./components/ReceiptLedger";
 import { EvalDashboard } from "./components/EvalDashboard";
+import { SAMPLE_PANTRIES } from "./lib/pantryData";
+
+type Tab = "solver" | "benchmark";
+
+const TOP_K = 12;
+
+const DEFAULT_CONSTRAINTS: UserConstraints = {
+  max_minutes: 45,
+  max_calories: 600,
+  min_protein_pdv: 15,
+  exclude_allergens: ["dairy"],
+};
+
+const NO_CONSTRAINTS: UserConstraints = {
+  max_minutes: null,
+  max_calories: null,
+  min_protein_pdv: null,
+  exclude_allergens: [],
+};
+
+const DEFAULT_WEIGHTS: SolverWeights = { alpha_coverage: 0.35, beta_jaccard: 0.15, gamma_idf: 0.5 };
+
+const TABS: { key: Tab; label: string; icon: string }[] = [
+  { key: "solver", label: "Recipe solver", icon: "🥘" },
+  { key: "benchmark", label: "Benchmark", icon: "📊" },
+];
 
 export const App: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<"solver" | "benchmark">("solver");
+  const [tab, setTab] = useState<Tab>("solver");
   const [health, setHealth] = useState<HealthResponse | null>(null);
 
-  // Active Session State
-  const [pantry, setPantry] = useState<string[]>([
-    "chicken breast",
-    "garlic",
-    "olive oil",
-    "lemon juice",
-    "salt",
-    "black pepper",
-  ]);
-
-  const [constraints, setConstraints] = useState<UserConstraints>({
-    max_minutes: 45,
-    max_calories: 600,
-    min_protein_pdv: 15,
-    exclude_allergens: ["dairy"],
-  });
-
-  const [weights, setWeights] = useState<SolverWeights>({
-    alpha_coverage: 0.35,
-    beta_jaccard: 0.15,
-    gamma_idf: 0.5,
-  });
-
+  const [pantry, setPantry] = useState<string[]>(SAMPLE_PANTRIES[0].items);
+  const [constraints, setConstraints] = useState<UserConstraints>(DEFAULT_CONSTRAINTS);
+  const [weights, setWeights] = useState<SolverWeights>(DEFAULT_WEIGHTS);
   const [algorithm, setAlgorithm] = useState<AlgorithmType>("proposed_idf_solver");
 
   const [recommendations, setRecommendations] = useState<RecipeRecommendation[]>([]);
-  const [unrecognizedItems, setUnrecognizedItems] = useState<string[]>([]);
-  const [meta, setMeta] = useState<{
-    execution_time_ms: number;
-    total_candidates_indexed: number;
-    candidates_after_constraints: number;
-  } | null>(null);
+  const [meta, setMeta] = useState<RecommendationMetadata | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [ledgerRecipe, setLedgerRecipe] = useState<RecipeRecommendation | null>(null);
 
-  // Active Recipe for Receipt Ledger Modal
-  const [activeLedgerRecipe, setActiveLedgerRecipe] = useState<RecipeRecommendation | null>(null);
-
-  // Check Health on Mount
   useEffect(() => {
-    solverClient
-      .checkHealth()
-      .then(setHealth)
-      .catch((err) => console.error("Health check error:", err));
+    solverClient.checkHealth().then(setHealth).catch((err) => console.error("Health check failed:", err));
   }, []);
 
-  // Solve recommendations whenever pantry, constraints, or algorithm changes
-  const runSolver = async () => {
+  const runSolver = useCallback(async () => {
     if (pantry.length === 0) {
       setRecommendations([]);
       setMeta(null);
-      setUnrecognizedItems([]);
       return;
     }
-
     setIsLoading(true);
     setError(null);
     try {
-      const res = await solverClient.getRecommendations({
-        pantry,
-        constraints,
-        weights,
-        algorithm,
-        top_k: 12,
-      });
+      const res = await solverClient.getRecommendations({ pantry, constraints, weights, algorithm, top_k: TOP_K });
       setRecommendations(res.recommendations);
-      setUnrecognizedItems(res.metadata.unrecognized_ingredients || []);
-      setMeta({
-        execution_time_ms: res.metadata.execution_time_ms,
-        total_candidates_indexed: res.metadata.total_candidates_indexed,
-        candidates_after_constraints: res.metadata.candidates_after_constraints,
-      });
-    } catch (err: any) {
-      setError(err.message || "Failed to fetch recipe recommendations");
+      setMeta(res.metadata);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to fetch recommendations");
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [pantry, constraints, weights, algorithm]);
 
   useEffect(() => {
     runSolver();
-  }, [pantry, constraints, weights, algorithm]);
+  }, [runSolver]);
 
-  const handleResetConstraints = () => {
-    setConstraints({
-      max_minutes: null,
-      max_calories: null,
-      min_protein_pdv: null,
-      exclude_allergens: [],
-    });
-  };
+  const closeLedger = useCallback(() => setLedgerRecipe(null), []);
 
-  const hasActiveConstraints =
-    constraints.max_minutes !== null ||
-    constraints.max_calories !== null ||
-    constraints.min_protein_pdv !== null ||
+  const hasConstraints =
+    constraints.max_minutes != null ||
+    constraints.max_calories != null ||
+    constraints.min_protein_pdv != null ||
     constraints.exclude_allergens.length > 0;
+  const firstLoad = isLoading && recommendations.length === 0;
+  // Cards describe the response they show, not the selector, which can be ahead during a refresh
+  const shownAlgorithm = meta?.algorithm_used ?? algorithm;
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col font-sans">
-      {/* Top Navbar */}
-      <header className="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-xs">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-emerald-600 text-white flex items-center justify-center text-xl font-black shadow-md shadow-emerald-200">
+    <div className="flex min-h-screen flex-col bg-slate-50 font-sans">
+      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/90 backdrop-blur">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-emerald-600 text-xl shadow-md shadow-emerald-200">
               🍳
             </div>
-            <div>
-              <h1 className="text-base font-black text-slate-900 tracking-tight leading-none">
-                Pantry Constraint Solver
+            <div className="min-w-0">
+              <h1 className="truncate text-base font-black leading-none tracking-tight text-slate-900">
+                <span className="sm:hidden">Pantry Solver</span>
+                <span className="hidden sm:inline">Pantry Constraint Solver</span>
               </h1>
-              <p className="text-[11px] font-medium text-slate-500 mt-0.5">
-                Explainable Session-Based Recommendation Engine
+              <p className="mt-0.5 hidden truncate text-[11px] font-medium text-slate-500 sm:block">
+                Explainable, session-based recipe recommendations
               </p>
             </div>
           </div>
 
-          {/* Navigation Tabs */}
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setActiveTab("solver")}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
-                activeTab === "solver"
-                  ? "bg-emerald-50 text-emerald-800 border border-emerald-300 shadow-xs"
-                  : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
-              }`}
-            >
-              🥘 Recipe Solver
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab("benchmark")}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all ${
-                activeTab === "benchmark"
-                  ? "bg-emerald-50 text-emerald-800 border border-emerald-300 shadow-xs"
-                  : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
-              }`}
-            >
-              📊 Evaluation Benchmark
-            </button>
-          </div>
+          <nav className="flex items-center gap-1 rounded-xl bg-slate-100 p-1" aria-label="Main">
+            {TABS.map((t) => (
+              <button
+                key={t.key}
+                type="button"
+                aria-current={tab === t.key ? "page" : undefined}
+                onClick={() => setTab(t.key)}
+                className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-colors ${
+                  tab === t.key ? "bg-white text-emerald-800 shadow-xs" : "text-slate-600 hover:text-slate-900"
+                }`}
+              >
+                <span aria-hidden>{t.icon}</span>
+                <span className="hidden sm:inline">{t.label}</span>
+              </button>
+            ))}
+          </nav>
 
-          {/* Server Status Pill */}
-          <div className="hidden sm:flex items-center gap-2 text-xs">
-            <div
-              className={`w-2 h-2 rounded-full ${
-                health?.artifacts_ready ? "bg-emerald-500 animate-pulse" : "bg-amber-400"
-              }`}
+          <div className="hidden items-center gap-2 text-xs md:flex">
+            <span
+              className={`h-2 w-2 rounded-full ${health?.artifacts_ready ? "bg-emerald-500" : "animate-pulse bg-amber-400"}`}
             />
-            <span className="text-slate-500 font-medium">
-              {health?.artifacts_ready
-                ? `${health.total_recipes.toLocaleString()} Recipes Loaded`
-                : "Connecting..."}
+            <span className="font-medium text-slate-500">
+              {health?.artifacts_ready ? `${health.total_recipes.toLocaleString()} recipes` : "Connecting…"}
             </span>
           </div>
         </div>
       </header>
 
-      {/* Main Body */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {activeTab === "benchmark" ? (
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+        {tab === "benchmark" ? (
           <EvalDashboard />
         ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-            {/* Left Column (Pantry Shelf & Constraint Presets) */}
-            <div className="lg:col-span-5 space-y-6">
-              <PantryBuilder
-                pantry={pantry}
-                onChange={setPantry}
-                unrecognizedItems={unrecognizedItems}
-              />
+          <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12 lg:gap-8">
+            <div className="space-y-6 lg:col-span-5">
+              <PantryBuilder pantry={pantry} onChange={setPantry} unrecognizedItems={meta?.unrecognized_ingredients} />
               <ConstraintPanel
                 constraints={constraints}
                 weights={weights}
@@ -199,80 +157,69 @@ export const App: React.FC = () => {
               />
             </div>
 
-            {/* Right Column (Recommendations Feed) */}
-            <div className="lg:col-span-7 space-y-4">
-              {/* Feed Header */}
-              <div className="bg-white rounded-2xl shadow-xs border border-slate-200 px-5 py-3.5 flex items-center justify-between">
-                <div>
-                  <h2 className="text-sm font-bold text-slate-800">
-                    Ranked Recipe Recommendations
-                  </h2>
-                  <p className="text-xs text-slate-400">
-                    {meta
-                      ? `${recommendations.length} recipes retrieved in ${meta.execution_time_ms} ms (${meta.total_candidates_indexed} candidates indexed, ${meta.candidates_after_constraints} passed limits)`
-                      : "Awaiting search"}
+            <div className="space-y-4 lg:col-span-7">
+              <div className="card flex items-center justify-between gap-3 px-5 py-3.5">
+                <div className="min-w-0">
+                  <h2 className="text-sm font-bold text-slate-800">Recommendations</h2>
+                  <p className="text-xs text-slate-500">
+                    {meta && pantry.length > 0
+                      ? `${recommendations.length} shown · ${meta.candidates_after_constraints.toLocaleString()} of ${meta.total_candidates_indexed.toLocaleString()} candidates pass your limits · ${meta.execution_time_ms} ms`
+                      : "Add ingredients to get recommendations"}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={runSolver}
-                  className="px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 text-xs font-semibold transition-colors flex items-center gap-1.5"
-                >
-                  <span>🔄</span> Refresh
+                <button type="button" onClick={runSolver} disabled={isLoading} className="btn-soft shrink-0 disabled:opacity-60">
+                  <span aria-hidden className={isLoading ? "inline-block animate-spin" : ""}>
+                    ↻
+                  </span>
+                  Refresh
                 </button>
               </div>
 
-              {/* Error Alert */}
               {error && (
-                <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs">
-                  {error}
+                <div className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-800">{error}</div>
+              )}
+
+              {firstLoad && (
+                <div className="card space-y-3 p-12 text-center">
+                  <div className="mx-auto h-8 w-8 animate-spin rounded-full border-4 border-emerald-500 border-t-transparent" />
+                  <p className="text-xs text-slate-500">Finding recipes…</p>
                 </div>
               )}
 
-              {/* Loading State */}
-              {isLoading && (
-                <div className="bg-white rounded-2xl shadow-xs border border-slate-200 p-12 text-center space-y-3">
-                  <div className="w-8 h-8 border-3 border-emerald-500 border-t-transparent rounded-full animate-spin mx-auto" />
-                  <p className="text-xs text-slate-500">
-                    Generating inverted index candidates and calculating penalties...
+              {!isLoading && !error && recommendations.length === 0 && (
+                <div className="card space-y-3 p-12 text-center">
+                  <div className="text-4xl" aria-hidden>
+                    🍳
+                  </div>
+                  <h3 className="text-sm font-bold text-slate-800">No matching recipes</h3>
+                  <p className="mx-auto max-w-sm text-xs text-slate-500">
+                    {pantry.length === 0
+                      ? "Your pantry is empty."
+                      : hasConstraints
+                      ? "Your limits (time, calories, protein or allergens) filtered out every candidate."
+                      : "No recipe shares an ingredient with your pantry."}
                   </p>
-                </div>
-              )}
-
-              {/* Empty State with Explicit Constraint Relaxation Button */}
-              {!isLoading && recommendations.length === 0 && (
-                <div className="bg-white rounded-2xl shadow-xs border border-slate-200 p-12 text-center space-y-3">
-                  <div className="text-4xl">🍳</div>
-                  <h3 className="text-sm font-bold text-slate-800">
-                    No Matching Recipes Found
-                  </h3>
-                  <p className="text-xs text-slate-500 max-w-sm mx-auto">
-                    {hasActiveConstraints
-                      ? "Your active limits (prep time, calorie cap, protein floor, or allergen exclusions) filtered out all candidate recipes."
-                      : "No recipes share ingredients with your current pantry selection."}
-                  </p>
-                  {hasActiveConstraints && (
+                  {pantry.length > 0 && hasConstraints && (
                     <button
                       type="button"
-                      onClick={handleResetConstraints}
-                      className="inline-flex items-center gap-1.5 text-xs font-bold px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition-colors"
+                      onClick={() => setConstraints(NO_CONSTRAINTS)}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-xs transition-colors hover:bg-emerald-700"
                     >
-                      <span>🔄</span> Reset Limits & View Dishes
+                      Clear limits
                     </button>
                   )}
                 </div>
               )}
 
-              {/* Recipe Cards List */}
-              {!isLoading && recommendations.length > 0 && (
-                <div className="space-y-4">
+              {recommendations.length > 0 && (
+                <div className={`space-y-4 transition-opacity ${isLoading ? "pointer-events-none opacity-50" : ""}`}>
                   {recommendations.map((rec, idx) => (
                     <RecipeCard
                       key={rec.recipe_id}
                       recipe={rec}
                       rank={idx + 1}
-                      algorithm={algorithm}
-                      onOpenLedger={setActiveLedgerRecipe}
+                      algorithm={shownAlgorithm}
+                      onOpenLedger={setLedgerRecipe}
                     />
                   ))}
                 </div>
@@ -282,14 +229,11 @@ export const App: React.FC = () => {
         )}
       </main>
 
-      {/* Itemized Receipt Ledger Modal with What-If Simulator */}
-      <ReceiptLedger
-        recipe={activeLedgerRecipe}
-        weights={weights}
-        algorithm={algorithm}
-        pantry={pantry}
-        onClose={() => setActiveLedgerRecipe(null)}
-      />
+      <footer className="border-t border-slate-200 bg-white py-4 text-center text-[11px] text-slate-400">
+        Food.com recipes and interactions (Kaggle) · scores are deterministic and fully itemized
+      </footer>
+
+      <ReceiptLedger recipe={ledgerRecipe} weights={weights} algorithm={shownAlgorithm} onClose={closeLedger} />
     </div>
   );
 };

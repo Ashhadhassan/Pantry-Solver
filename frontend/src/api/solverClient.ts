@@ -1,7 +1,4 @@
-/**
- * REST Client wrapper communicating with FastAPI backend.
- * Implements Section 1.1 and Section 5 of the System Implementation Document.
- */
+/** Thin fetch wrapper around the FastAPI backend (proxied at /api/v1 in dev and in Docker). */
 
 import {
   HealthResponse,
@@ -16,12 +13,7 @@ const API_BASE = import.meta.env.VITE_API_BASE_URL || "/api/v1";
 class SolverApiClient {
   private async request<T>(endpoint: string, options?: RequestInit): Promise<T> {
     const url = `${API_BASE}${endpoint}`;
-    const response = await fetch(url, {
-      headers: {
-        "Content-Type": "application/json",
-      },
-      ...options,
-    });
+    const response = await fetch(url, { headers: { "Content-Type": "application/json" }, ...options });
 
     if (!response.ok) {
       const errorText = await response.text();
@@ -37,7 +29,7 @@ class SolverApiClient {
   }
 
   /** GET /api/v1/ingredients/autocomplete */
-  async autocompleteIngredients(q: string, limit: number = 15): Promise<AutocompleteResponse> {
+  async autocompleteIngredients(q: string, limit = 15): Promise<AutocompleteResponse> {
     const params = new URLSearchParams({ q, limit: limit.toString() });
     return this.request<AutocompleteResponse>(`/ingredients/autocomplete?${params}`);
   }
