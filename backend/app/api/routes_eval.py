@@ -1,47 +1,34 @@
-"""
-Evaluation and System Diagnostics API Routes.
-Matches Section 5.1 and Section 5.4 of the System Implementation Document.
-"""
+"""GET /health and GET /evaluation/summary."""
 
 import json
-from pathlib import Path
-from fastapi import APIRouter, Request, HTTPException
-from backend.app.schemas import HealthResponse, EvaluationSummaryResponse
+
+from fastapi import APIRouter, HTTPException, Request
+
 from backend.app import config
+from backend.app.schemas import EvaluationSummaryResponse, HealthResponse
 
 router = APIRouter(tags=["Diagnostics & Evaluation"])
 
 
 @router.get("/health", response_model=HealthResponse)
 async def health_check(request: Request):
-    """
-    Section 5.1: Health check returning server status, loaded recipes, and vocabulary.
-    """
-    total_recipes = len(request.app.state.recipes_df) if hasattr(request.app.state, "recipes_df") else 0
-    total_vocab = len(request.app.state.name_to_id) if hasattr(request.app.state, "name_to_id") else 0
-
+    total_recipes = len(getattr(request.app.state, "recipes_df", []))
+    total_vocab = len(getattr(request.app.state, "name_to_id", {}))
     return HealthResponse(
         status="healthy",
         total_recipes=total_recipes,
         total_vocabulary=total_vocab,
-        artifacts_ready=total_recipes > 0 and total_vocab > 0
+        artifacts_ready=total_recipes > 0 and total_vocab > 0,
     )
 
 
 @router.get("/evaluation/summary", response_model=EvaluationSummaryResponse)
 async def get_evaluation_summary():
-    """
-    Section 5.4: Returns offline evaluation benchmark metrics comparing the
-    Proposed Solver against the 3 baselines across simulated sessions.
-    """
-    eval_path = config.EVALUATION_REPORT_PATH
-
-    if not eval_path.exists():
+    """Offline benchmark of the proposed solver against the three baselines."""
+    if not config.EVALUATION_REPORT_PATH.exists():
         raise HTTPException(
             status_code=404,
-            detail="No evaluation report found. Run: python backend/scripts/run_evaluation.py"
+            detail="No evaluation report found. Run: python backend/scripts/run_evaluation.py",
         )
-
-    with open(eval_path, "r", encoding="utf-8") as f:
-        data = json.load(f)
-    return EvaluationSummaryResponse(**data)
+    with open(config.EVALUATION_REPORT_PATH, "r", encoding="utf-8") as f:
+        return EvaluationSummaryResponse(**json.load(f))
