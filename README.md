@@ -12,8 +12,8 @@ item costs, and which constraints were checked. No learned or black-box model is
 | Muhammad Bilal | FastAPI backend and explanation engine |
 | Meeran Uz Zaman | React/TypeScript frontend |
 
-Documents: [proposal](docs/RS_Proposal.pdf) · [project report](docs/PROJECT_REPORT.md)
-([PDF](docs/PROJECT_REPORT.pdf), [Word](docs/PROJECT_REPORT.docx)) · [original design plan](docs/DESIGN_PLAN.md)
+Documents: [proposal](docs/RS_Proposal.pdf) · [project report](docs/PROJECT_REPORT.md) ·
+[original design plan](docs/DESIGN_PLAN.md)
 
 ## How it works
 
