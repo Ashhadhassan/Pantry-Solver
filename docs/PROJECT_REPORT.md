@@ -16,8 +16,8 @@ Two findings should be read before the numbers.
 
 ## Project Team
 
-| Member | Roll Number | Primary Responsibility |
-|---|---:|---|
+| Member | Primary Responsibility |
+|---|---|
 | Syed Ashhad Hassan | Data Engineering & Inverted Indexing |
 | Saad Shakeel | Core Solver, Baselines & Offline Evaluation |
 | Muhammad Bilal | FastAPI Backend & Explanation Engine |

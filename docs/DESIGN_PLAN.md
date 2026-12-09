@@ -380,8 +380,8 @@ Run the Proposed Solver and the three Baselines on each session $(P_s, \text{Con
 ## 8. Work Breakdown & 6-Week Implementation Schedule
 
 ### 8.1 Role Assignments Across the 4-Member Team
-| Team Member | Roll Number | Primary Module Ownership | Key Deliverables |
-| :--- | :--- | :--- | :--- |
+| Team Member | Primary Module Ownership | Key Deliverables |
+| :--- | :--- | :--- |
 | **Syed Ashhad Hassan** | **Data Engineering & Inverted Indexing** | `build_artifacts.py`, ingredient canonicalization, allergen tagging, `inverted_index.pkl`, `idf_dictionary.pkl`. |
 | **Saad Shakeel** | **Core Solver, Baselines & Offline Evaluation** | `scorer.py` (IDF Solver + TF-IDF, Jaccard, Popularity baselines), `run_evaluation.py`, benchmark tables & plots. |
 | **Muhammad Bilal** | **FastAPI Backend & Explanation Engine** | `main.py`, `schemas.py`, `explainer.py` (deterministic receipt ledger), REST endpoints, CORS, API testing. |

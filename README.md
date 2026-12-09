@@ -5,14 +5,14 @@ recipes from the full Food.com dataset (227,482 recipes) by how well your pantry
 comes with an itemized ledger: which ingredients matched, what is missing, how many points each missing
 item costs, and which constraints were checked. No learned or black-box model is involved.
 
-| Member | Roll number | Area |
-|---|---|---|
+| Member | Area |
+|---|---|
 | Syed Ashhad Hassan | Data engineering and inverted indexing |
 | Saad Shakeel | Core solver, baselines and offline evaluation |
 | Muhammad Bilal | FastAPI backend and explanation engine |
 | Meeran Uz Zaman | React/TypeScript frontend |
 
-Documents: [proposal](docs/RS_Proposal.pdf) · [project report](docs/PROJECT_REPORT.md) ·
+Documents: [project report](docs/PROJECT_REPORT.md) ·
 [original design plan](docs/DESIGN_PLAN.md)
 
 ## How it works
@@ -28,7 +28,7 @@ Documents: [proposal](docs/RS_Proposal.pdf) · [project report](docs/PROJECT_REP
 $$\text{Match}(P,R) = 100\,\big(\alpha\,C + \beta\,J + \gamma\,W\big)$$
 
 | Term | Formula | Meaning |
-|---|---|---|
+|---|---|
 | Coverage $C$ | $\dfrac{\lvert P\cap R\rvert}{\lvert R\rvert + \lambda}$ | share of the recipe you already have |
 | Jaccard $J$ | $\dfrac{\text{IDF}(P\cap R)}{\text{IDF}(P\cup R)}$ | IDF-weighted overlap, so shared rare items count more than shared staples |
 | Retention $W$ | $\dfrac{\text{IDF}(P\cap R)}{\text{IDF}(R) + \lambda\,\overline{\text{IDF}}(R)}$ | missing a rare ingredient costs more than missing salt |
