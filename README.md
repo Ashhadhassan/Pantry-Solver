@@ -124,6 +124,6 @@ frontend/src/
   App.tsx              layout and state
   components/          PantryBuilder, ConstraintPanel, RecipeCard, ReceiptLedger, EvalDashboard
   lib/                 algorithm labels, pantry shelves, client-side copy of the score for the what-if simulator
-artifacts/             generated indexes and reports (the two large recipe files are gitignored)
+artifacts/             evaluation reports and vocabulary (the .pkl indexes and recipe table are built locally)
 docs/                  proposal, report, original design plan
 ```

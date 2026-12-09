@@ -53,6 +53,6 @@ Thumbs.db
 *.swp
 *.swo
 
-# Large generated artifacts (rebuild with backend/scripts/build_artifacts.py)
-artifacts/recipes_clean.pkl
+# Generated artifacts (rebuild with backend/scripts/build_artifacts.py)
+artifacts/*.pkl
 artifacts/recipes_clean.parquet
