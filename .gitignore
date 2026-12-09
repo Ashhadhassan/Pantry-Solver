@@ -45,6 +45,7 @@ yarn-error.log*
 pnpm-debug.log*
 
 # System & IDE
+.[c]laude/
 .DS_Store
 Thumbs.db
 .idea/
