@@ -1,6 +1,7 @@
 """Candidate generation, pruning, scoring, ranking and ledgers on the built artifacts."""
 
 import numpy as np
+import pytest
 
 from backend.app.schemas import SolverWeights, UserConstraints
 
@@ -101,7 +102,9 @@ def test_vectorized_scorer_matches_brute_force(indexer, scorer, artifacts):
             assert abs(ref[int(row)] - score) < 0.02  # float32 accumulation tolerance
 
 
-def test_smoothing_reduces_small_recipe_bias(indexer, scorer):
+def test_smoothing_reduces_small_recipe_bias(indexer, scorer, artifacts):
+    if len(artifacts.recipes) < 1000:
+        pytest.skip("needs the full Food.com corpus; the synthetic sample is too small to show the effect")
     ids = _ids(indexer, CHICKEN_PANTRY + ["onion", "parsley"])
     candidates = indexer.generate_candidates(ids)
 
